@@ -25,7 +25,7 @@ on:
         default: ''
         type: string
       release:
-        description: 'A release run: the desktop release (desktop-v<version>-<build>) whose Windows installer goes to a draft of it'
+        description: 'A release run: the desktop release (desktop-vX.Y.Z, one version per train; desktop-vX.Y.Z-<build> for the bridge, the old numbering) whose Windows installer goes to a draft of it'
         required: false
         default: ''
         type: string
@@ -732,8 +732,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
       # The new code's updater, end to end (apps/daffin/scripts/ci-device-checks.sh): two debug builds pointed at a test
-      # release site the runner serves (127.0.0.1, the emulator's 10.0.2.2), the older installed, its banner and
-      # « Installer », Android's « Update », then the newer one installed. It prints its verdicts only.
+      # release site the runner serves (127.0.0.1, the emulator's 10.0.2.2), the older installed (-901, the old
+      # numbering), its banner and « Installer », Android's « Update », then the newer one installed (the next patch, a
+      # version without a build number: the step from the bridge to the first version, daffin-0340). It prints its
+      # verdicts only.
       - name: The update, as a phone gets it
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
@@ -1238,12 +1240,18 @@ jobs:
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           set -euo pipefail
-          [[ "$RELEASE" =~ ^desktop-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)-([1-9][0-9]{0,2})$ ]] || { echo "::error::release must be a desktop-v<version>-<build> tag"; exit 1; }
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          [ "desktop-v$version-${RELEASE##*-}" = "$RELEASE" ] || { echo "::error::$RELEASE is not tauri.conf.json's version $version"; exit 1; }
+          [[ "$RELEASE" =~ ^desktop-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-[1-9][0-9]{0,2})?$ ]] || { echo "::error::release must be a desktop-v<version> tag"; exit 1; }
+          # The train's version (daffin-0340), or the old numbering's tauri.conf.json version and build number.
+          case "$RELEASE" in
+            desktop-v*-*)
+              version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+              [ "desktop-v$version-${RELEASE##*-}" = "$RELEASE" ] || { echo "::error::$RELEASE is not tauri.conf.json's version $version"; exit 1; }
+              package=(--build "${RELEASE##*-}") ;;
+            *) package=(--version "${RELEASE#desktop-v}") ;;
+          esac
           out=$(cygpath -u "$RUNNER_TEMP")/release
           mkdir -p "$out"
-          bash scripts/windows-package.sh --build "${RELEASE##*-}" --out "$out/build" > "$RUNNER_TEMP/package.log" 2>&1 ||
+          bash scripts/windows-package.sh "${package[@]}" --out "$out/build" > "$RUNNER_TEMP/package.log" 2>&1 ||
             { grep -E '^(error|warning)(\[[A-Za-z0-9]+\])?: |^[[:space:]]+--> |^[[:space:]]*(Error|Warn|Info|Running|Finished|Bundling) |^licences: |^windows-package: ' "$RUNNER_TEMP/package.log" | head -200 || true; exit 1; }
           exe="$out/build/daffin-$RELEASE-x86_64-setup.exe"
           [ -f "$exe" ] || { echo "::error::windows-package.sh made no daffin-$RELEASE-x86_64-setup.exe"; exit 1; }
@@ -1260,7 +1268,7 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE" =~ ^desktop-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)-([1-9][0-9]{0,2})$ ]] || { echo "::error::release must be a desktop-v<version>-<build> tag"; exit 1; }
+          [[ "$RELEASE" =~ ^desktop-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(-[1-9][0-9]{0,2})?$ ]] || { echo "::error::release must be a desktop-v<version> tag"; exit 1; }
           out=$(cygpath -u "$RUNNER_TEMP")/release
           state=$(gh release view "$RELEASE" --repo moukrea/daffin --json isDraft --jq .isDraft 2>/dev/null || echo none)
           [ "$state" != none ] || gh release create "$RELEASE" --repo moukrea/daffin --draft --title "$RELEASE" --notes ""
@@ -1276,7 +1284,8 @@ jobs:
   # user, daffin.exe started with WebView2's DevTools on a local port and its first screen named; « Partager » (its
   # button, else its command) and the host's Run entry; host.info on its pipe and the fixtures in its scan; the agent's
   # encoders measured (Media Foundation's software transform, then Cisco's OpenH264); a Windows.Graphics.Capture open
-  # tried; an update to -902, then one to -903 rolled back; then all closed, uninstalled with no Run entry left, and the
+  # tried; an update to the next patch (a version without a build number, as from the bridge to the first version:
+  # daffin-0340), then one to the patch after it, rolled back; then all closed, uninstalled with no Run entry left, and the
   # fixtures removed. Then the end to end: the published installer's host, and a device on this runner that pairs at the
   # runner's own address, streams a stand-in game and decodes it (ci-windows-smoke.sh e2e).
   windows-smoke:
@@ -1352,7 +1361,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - name: Three test installers (-901, -902, and -903 whose host never answers), for the update site
+      - name: Three test installers (-901, the next patch, and the patch after it whose host never answers), for the update site
         timeout-minutes: 100
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
