@@ -2,9 +2,10 @@
   "version": 1,
   "page": "https://moukrea.github.io/daffin/",
   "repository": "moukrea/daffin",
-  "androidRelease": "android-v0.0.1-76",
+  "androidRelease": "android-v0.0.1-77",
   "desktopRelease": "desktop-v0.0.1-79",
   "windowsRelease": "desktop-v0.0.1-79",
+  "android": "android-v0.0.1-77",
   "desktop": "desktop-v0.0.1-79",
   "windows": "desktop-v0.0.1-79"
 }
