@@ -1216,13 +1216,15 @@ jobs:
           set -euo pipefail
           # The build's own output names source lines (rustc's): it stays in a file, and the log gets the diagnostics'
           # first lines and locations, the CLI's steps and the licences script's lines, nothing else.
-          bundle_log() { grep -E '^(error|warning)(\[[A-Za-z0-9]+\])?: |^[[:space:]]+--> |^[[:space:]]*(Error|Warn|Info|Running|Finished|Bundling) |^licences: |^check-public: ' "$RUNNER_TEMP/bundle.log" | head -200 || true; }
+          bundle_log() { grep -E '^(error|warning)(\[[A-Za-z0-9]+\])?: |^[[:space:]]+--> |^[[:space:]]*(Error|Warn|Info|Running|Finished|Bundling) |^licences: |^check-public: |^windows-package: ' "$RUNNER_TEMP/bundle.log" | head -200 || true; }
           # The installer as it ships: daffin-host beside the app (scripts/windows-package.sh, the agent in it), per user,
           # its hooks; a commit from before that script, the app alone.
           if [ -f scripts/windows-package.sh ]; then
             out="$(cygpath -u "$RUNNER_TEMP")/windows-release"
             bash scripts/windows-package.sh --out "$out" > "$RUNNER_TEMP/bundle.log" 2>&1 || { bundle_log; exit 1; }
             bundle_log | tail -8
+            # The weight HIDMaestro's helper adds to the installer (its three files; HIDMaestro itself is never in it).
+            grep '^windows-package: ' "$RUNNER_TEMP/bundle.log" || true
             exe=$(find "$out" -name "*-setup.exe" | sort | head -1)
             echo DAFFIN_BUNDLE_BINARIES=app,host >> "$GITHUB_ENV"
           else
@@ -1543,6 +1545,23 @@ jobs:
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           if [ ! -f crates/daffin-stream-agent/examples/stream_probe.rs ]; then echo "no stream_probe in this commit"; exit 0; fi
           bash apps/daffin/scripts/ci-windows-smoke.sh e2e-real target/release/examples/stream_probe.exe || echo "windows-smoke: e2e-real: failed (tried, not required yet)"
+      # HIDMaestro's helper (Pilotage's (A), 17 Nov 2026: crates/daffin-host/src/hm.rs, apps/daffin/daffin-hm), on this
+      # disposable runner only: never on the Laptop nor on an owner's machine. This commit's build (901, a test build)
+      # installed; its host downloads HIDMaestro v2.2.0 and .NET's runtime (both pinned) and installs them with the
+      # service daffin-hm in %ProgramFiles%\daffin-hm (the runner's shell has an administrator's rights: no prompt, the
+      # CI's stand-in for the person's consent); the folder's ACL and the service's settings read; a pad made through
+      # the service and read in XInput (A pressed, the stick up), then removed; an update to the next patch as the updater
+      # runs it (/S /UPDATE) keeps the service, its folder and HIDMaestro, and a pad is read again; the uninstall's
+      # question read on screen (its two buttons); the folder's size against the consent screen's; uninstalled with
+      # « Le garder » (HIDMaestro stays), with « Retirer HIDMaestro » (its certificate and driver go), and by daffin's
+      # own silent uninstall (the service and its folder go). Last, since it installs a driver. Tried and reported, not
+      # blocking yet: its first run is m72's.
+      - name: "HIDMaestro's helper: downloaded, installed with its service, a pad read in XInput, kept by an update, uninstalled three ways"
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          bash apps/daffin/scripts/ci-windows-smoke.sh hm || echo "windows-smoke: hm: failed (tried, not required yet)"
 
   # The office bench (apps/daffin/scripts/office-bench): the owner's office (out only TCP 443 and UDP 3478, 19302-19309)
   # and Home's Freebox (UPnP maps every port, but delivers nothing to its 443) in network namespaces, no root: what
