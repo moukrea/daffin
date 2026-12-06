@@ -2,12 +2,11 @@ name: CI
 # Tests one commit of daffin's private source (moukrea/daffin-src), dispatched by hand, once per merge train:
 #   gh workflow run ci.yml --repo moukrea/daffin -f sha=<commit> -f label=<train>
 #   gh run list --repo moukrea/daffin --workflow ci.yml --json displayTitle,conclusion,url
-# It reads the source with three read-only deploy keys: DAFFIN_SRC_READ_KEY (moukrea/daffin-src), NEBUL_SRC_READ_KEY
-# (moukrea/nebul-src: the nebul crates Cargo fetches by git) and JAUNT_SRC_READ_KEY (moukrea/jaunt-src: jaunt-proto,
-# by git too). This repository is public, and so are its logs: the
+# It reads the source with two read-only deploy keys: DAFFIN_SRC_READ_KEY (moukrea/daffin-src) and NEBUL_SRC_READ_KEY
+# (moukrea/nebul-src: the nebul crates Cargo fetches by git). This repository is public, and so are its logs: the
 # source never leaves the runner. No artifact; nothing of the source cached (only crates.io's crates, npm's and
 # Gradle's packages, and tools: never ~/.cargo/git, never a target folder, which a pull request's workflow could read
-# back); compiler diagnostics in short form (where and what, never the source line); the nebul-src and jaunt-src keys forgotten once
+# back); compiler diagnostics in short form (where and what, never the source line); the nebul-src key forgotten once
 # the dependencies are fetched, before anything is installed or built. scripts/check-public.mjs (daffin-src) holds this
 # file to that. It lives in daffin-src as ops/public/.github/workflows/ci.yml and is published from there.
 # An away proof's run (the `away` input) is titled « Away proof … »: never a CI run of its commit (scripts/ci-green.mjs
@@ -99,31 +98,27 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           # GitHub's own host key (GET https://api.github.com/meta, ssh_keys).
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
@@ -197,29 +192,25 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: Room on the disk (the runner's .NET and Haskell)
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -343,29 +334,25 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: Room on the disk (the runner's .NET and Haskell)
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -456,29 +443,25 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-linux-android
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -581,29 +564,25 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -831,29 +810,25 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-linux-android
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       # The C compilers some dependencies build with (ring's, aws-lc's), as scripts/gate sets them on fedora1.
       - name: The NDK's compilers
@@ -905,32 +880,28 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
       - id: deps
-        name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+        name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
           # Unix-style paths: Git's sh reads GIT_SSH_COMMAND, where a Windows path's backslashes would be escapes.
           tmp=$(cygpath -u "$RUNNER_TEMP")
-          key="$tmp/jaunt_src"
           nebul_key="$tmp/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - if: steps.registry.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1014,31 +985,27 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
           # Unix-style paths: Git's sh reads GIT_SSH_COMMAND, where a Windows path's backslashes would be escapes.
           tmp=$(cygpath -u "$RUNNER_TEMP")
-          key="$tmp/jaunt_src"
           nebul_key="$tmp/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: The host and the stream agent, as released, and the device (stream_probe)
         run: |
@@ -1088,31 +1055,27 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
           # Unix-style paths: Git's sh reads GIT_SSH_COMMAND, where a Windows path's backslashes would be escapes.
           tmp=$(cygpath -u "$RUNNER_TEMP")
-          key="$tmp/jaunt_src"
           nebul_key="$tmp/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: The host and the stream agent, a test build (optimized, debug assertions on, the host's away-proof feature)
         run: CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --locked --release -p daffin-host -p daffin-stream-agent --features daffin-host/away-proof --message-format=short
@@ -1153,32 +1116,28 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
           tmp=$(cygpath -u "$RUNNER_TEMP")
-          key="$tmp/jaunt_src"
           nebul_key="$tmp/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           # The host's workspace too, when the installer carries daffin-host (apps/daffin/scripts/windows-package.sh).
           if [ -f apps/daffin/scripts/windows-package.sh ]; then cargo fetch --locked; fi
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1290,32 +1249,28 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
           tmp=$(cygpath -u "$RUNNER_TEMP")
-          key="$tmp/jaunt_src"
           nebul_key="$tmp/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           # The host's workspace too, when the installer carries daffin-host (apps/daffin/scripts/windows-package.sh).
           if [ -f apps/daffin/scripts/windows-package.sh ]; then cargo fetch --locked; fi
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1428,32 +1383,28 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
           tmp=$(cygpath -u "$RUNNER_TEMP")
-          key="$tmp/jaunt_src"
           nebul_key="$tmp/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           # The host's workspace too, when the installer carries daffin-host (apps/daffin/scripts/windows-package.sh).
           if [ -f apps/daffin/scripts/windows-package.sh ]; then cargo fetch --locked; fi
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1643,30 +1594,26 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Dependencies (crates.io's, the nebul crates and jaunt-proto), then the keys forgotten
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
-          JAUNT_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
         run: |
           set -euo pipefail
-          [ -n "$JAUNT_KEY" ] || { echo "::error::The JAUNT_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/jaunt-src)"; exit 1; }
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
-          key="$RUNNER_TEMP/jaunt_src"
           nebul_key="$RUNNER_TEMP/nebul_src"
-          # Gone however the step ends: a failed fetch must not leave them to the steps that run anyway (if: always()).
-          trap 'rm -f "$key" "$nebul_key"' EXIT
-          (umask 077 && printf '%s\n' "$JAUNT_KEY" > "$key" && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
-          # One deploy key per repository, and GitHub stops at the first key it knows: each repository gets a host name of
-          # its own (git's insteadOf) whose only key is its own (ssh's config).
-          printf '%s\n' 'Host jaunt-src.github.com' "  IdentityFile $key" 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
             'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
-          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url.git@jaunt-src.github.com:moukrea/jaunt-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/jaunt-src \
-            GIT_CONFIG_KEY_1=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_1=https://github.com/moukrea/nebul-src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
           (cd apps/daffin/src-tauri && cargo fetch --locked)
-          rm -f "$key" "$nebul_key"
+          rm -f "$nebul_key"
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: Room on the disk (the runner's .NET and Haskell)
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
