@@ -6,6 +6,6 @@
   "desktopRelease": "desktop-v0.0.1-79",
   "windowsRelease": "desktop-v0.0.1-79",
   "android": "android-v0.4.0",
-  "desktop": "desktop-v0.4.0",
-  "windows": "desktop-v0.4.0"
+  "desktop": "desktop-v0.5.0",
+  "windows": "desktop-v0.5.0"
 }
