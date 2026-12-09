@@ -5,7 +5,7 @@
   "androidRelease": "android-v0.0.1-77",
   "desktopRelease": "desktop-v0.0.1-79",
   "windowsRelease": "desktop-v0.0.1-79",
-  "android": "android-v0.6.0",
+  "android": "android-v0.7.0",
   "desktop": "desktop-v0.7.0",
   "windows": "desktop-v0.7.0"
 }
