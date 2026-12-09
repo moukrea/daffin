@@ -11,7 +11,13 @@ name: CI
 # file to that. It lives in daffin-src as ops/public/.github/workflows/ci.yml and is published from there.
 # An away proof's run (the `away` input) is titled « Away proof … »: never a CI run of its commit (scripts/ci-green.mjs
 # reads `CI <label> <sha>` titles only), since it runs windows-away alone.
-run-name: ${{ inputs.away != '' && 'Away proof' || 'CI' }} ${{ inputs.label || 'train' }} ${{ inputs.sha }}
+# A pass on a nebul-src candidate (the `nebul` input; nebul-src's docs/RELEASING.md, « Pass 2 and 3 », ops-0020) is
+# titled « Nebul <candidate> on <sha> », what nebul-src's scripts/nebul_version.py `passes` reads: never a CI run of its
+# commit either. `sha` is then daffin's base, as nebul-src's products.toml names it at the candidate:
+#   gh workflow run ci.yml --repo moukrea/daffin -f sha=<base> -f nebul=<candidate>
+# Its jobs (the lead's list, daffin-0392#4): workspace, app, android-release, android-emulator, windows,
+# windows-capture-2022, windows-smoke, away-e2e; every other job skips; `verdict`, last, says whether all of them passed.
+run-name: ${{ inputs.nebul != '' && format('Nebul {0} on {1}', inputs.nebul, inputs.sha) || format('{0} {1} {2}', inputs.away != '' && 'Away proof' || 'CI', inputs.label || 'train', inputs.sha) }}
 on:
   workflow_dispatch:
     inputs:
@@ -34,11 +40,16 @@ on:
         required: false
         default: ''
         type: string
+      nebul:
+        description: 'A pass on a nebul-src candidate (nebul-src docs/RELEASING.md, « Pass 2 and 3 »): the candidate, a nebul-src commit (40 lowercase hexadecimal characters); sha is then daffin''s base from its products.toml'
+        required: false
+        default: ''
+        type: string
 permissions: {}
 concurrency:
   # An away proof's run has a group of its own: a group keeps one run waiting, and a train's CI on the same commit must
-  # not take an away run's place, nor the other way round.
-  group: ci-${{ inputs.away != '' && 'away-' || '' }}${{ inputs.sha }}
+  # not take an away run's place, nor the other way round. A pass on a candidate too, one per candidate.
+  group: ci-${{ inputs.nebul != '' && format('nebul-{0}-', inputs.nebul) || '' }}${{ inputs.away != '' && 'away-' || '' }}${{ inputs.sha }}
   cancel-in-progress: false
 env:
   # The toolchain the source is checked with on fedora1 and on Windows: a newer one on the runner does not turn clippy red.
@@ -58,6 +69,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
+    outputs:
+      nebul-pass: ${{ steps.nebul-pass.outputs.script }}
     steps:
       - name: Require an exact source commit
         # `away` (an away proof's seed and its tunnel) is never in an env: block, which GitHub prints at the head of the
@@ -66,19 +79,157 @@ jobs:
           SHA: ${{ inputs.sha }}
           LABEL: ${{ inputs.label }}
           RELEASE: ${{ inputs.release }}
+          NEBUL: ${{ inputs.nebul }}
         run: |
           jq -e '(.inputs.away // "") | test("[\r\n]") | not' "$GITHUB_EVENT_PATH" > /dev/null || { echo "::error::away: one line only (refused before it is masked, never printed)"; exit 1; }
           AWAY=$(jq -r '.inputs.away // ""' "$GITHUB_EVENT_PATH")
           [ -z "$AWAY" ] || { echo "::add-mask::${AWAY%% *}"; echo "::add-mask::${AWAY#* }"; echo "::add-mask::${AWAY#* wss://}"; }
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full commit id (40 lowercase hexadecimal characters)"; exit 1; }
           [[ "$LABEL" =~ ^[A-Za-z0-9._/#:+-]{0,64}$ ]] || { echo "::error::label: letters, digits and ._/#:+- only, 64 at most"; exit 1; }
+          [ -z "$NEBUL" ] || [[ "$NEBUL" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::nebul must be a full nebul-src commit id (40 lowercase hexadecimal characters)"; exit 1; }
           [ -z "$AWAY" ] || [[ "$AWAY" =~ ^[A-Za-z0-9_-]{43}\ wss://[a-z0-9-]{1,63}\.trycloudflare\.com$ ]] || { echo "::error::away: a seed (43 characters of base64url), a space, a wss://<name>.trycloudflare.com address"; exit 1; }
           [ -z "$AWAY" ] || [ -z "$RELEASE" ] || { echo "::error::away and release: one or the other"; exit 1; }
+          [ -z "$NEBUL" ] || { [ -z "$AWAY" ] && [ -z "$RELEASE" ]; } || { echo "::error::nebul: a pass on a candidate, never with away or release"; exit 1; }
+      # The pass's own script (nebul-pass.sh), one copy for its jobs: each one's dependencies step saves it to the runner's
+      # temporary folder, puts the candidate in with it, and its test steps run their tests through it (NEBUL_RETRY). This
+      # step only writes it (WORKFLOW_STDERR: check-public's rule for a script that names node; the script's own `checks`
+      # keeps node's output in a file).
+      - id: nebul-pass
+        name: The pass on a candidate's script (the candidate put in; failing before, failing after)
+        if: ${{ inputs.nebul != '' }}
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          {
+          echo 'script<<NEBUL_PASS_END'
+          cat <<'NEBUL_PASS_SH'
+          #!/usr/bin/env bash
+          # daffin's pass on a nebul-src candidate (nebul-src's docs/RELEASING.md, « Pass 2 and 3 »; daffin-0392), written by
+          # the job guard of moukrea/daffin's ci.yml for the jobs of the pass. NEBUL is the candidate.
+          #   nebul-pass.sh candidate
+          #     In a job's dependencies step, its nebul-src key's git settings exported (the key's variable NEBUL_KEY taken
+          #     out of its environment), the base's crates fetched: nebul-src's main, its version tags and NEBUL fetched; NEBUL
+          #     must be a commit of that main before anything of it is read or run; the candidate's own
+          #     scripts/nebul_version.py (daffin's copy may predate the command) puts NEBUL in every manifest, lock and
+          #     nebul-version.toml (the version stays daffin's), its checks left for `checks`; nebul-version.toml must then
+          #     name NEBUL. Nothing committed: the tree is the runner's. What it changed is kept in a patch, for the reruns.
+          #   nebul-pass.sh checks
+          #     Once the key is gone: daffin's checks of nebul-version.toml (its `checks`) on the candidate's tree; on a
+          #     failure only the failing checks' names, never their output.
+          #   nebul-pass.sh cargo -- COMMAND...
+          #     COMMAND runs cargo's tests, to their end (--no-fail-fast). When it fails, the tests it says FAILED run once
+          #     more, by name (COMMAND -- --exact NAMES), on the base as committed (git checkout -- .); then the candidate is
+          #     put back. Only when every failing target named its failing tests: cargo's « error: N targets failed: » and N
+          #     lines « test result: FAILED. ».
+          #   nebul-pass.sh same NAME -- COMMAND...
+          #     COMMAND runs one test, NAME: when it fails saying « test NAME ... FAILED », COMMAND runs once more on the base
+          #     as committed.
+          # Failing on the base too: a defect of daffin, which does not stop the crates: the step passes, with « failing
+          # before, failing after: NAMES » as a warning and in the job's summary. Passing on the base: the candidate broke
+          # them, and the step fails. A failure that names no test (a build, a crash, a target that crashed beside named
+          # failures, a run stopped at its first failing target) fails the step at once: a test that did not run is never
+          # green.
+          set -uo pipefail
+          tmp=$RUNNER_TEMP
+          if command -v cygpath > /dev/null; then tmp=$(cygpath -u "$RUNNER_TEMP"); fi
+          # Python on Windows reads Windows paths.
+          native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
+          failed_names() { sed -n -E 's/^test (.+) \.\.\. FAILED\r?$/\1/p' "$1" | LC_ALL=C sort -u; }
+          joined() { local out; out=$(printf '%s, ' "$@"); printf '%s\n' "${out%, }"; }
+          patch="$tmp/nebul-candidate.patch"
+          top=$(git rev-parse --show-toplevel) || exit 1
+          mode=${1:-}
+          [ "$#" = 0 ] || shift
+          case "$mode" in
+            candidate)
+              set -e
+              [[ "${NEBUL:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::NEBUL: the candidate, a full nebul-src commit"; exit 1; }
+              [ -n "${NEBUL_PY:-}" ] || { echo "::error::NEBUL_PY: no Python for the candidate's nebul_version.py"; exit 1; }
+              py=$NEBUL_PY
+              if command -v cygpath > /dev/null; then py=$(cygpath -u "$py"); fi
+              src="$tmp/nebul-src.git"
+              git init -q --bare "$src"
+              git -C "$src" fetch -q --no-tags https://github.com/moukrea/nebul-src '+refs/heads/main:refs/heads/main' 'refs/tags/v*:refs/tags/v*' "$NEBUL"
+              # A commit of main, checked before its tool is read or run (the tool checks it again).
+              git -C "$src" merge-base --is-ancestor "$NEBUL" refs/heads/main || { echo "::error::nebul-src $NEBUL is not on nebul-src main: a candidate is a commit of main"; exit 1; }
+              tool="$tmp/nebul_version.py"
+              git -C "$src" show "$NEBUL:scripts/nebul_version.py" > "$tool" 2> /dev/null || { echo "::error::nebul-src $NEBUL has no scripts/nebul_version.py"; exit 1; }
+              grep -E '^def candidate\(' "$tool" > /dev/null || { echo "::error::nebul-src $NEBUL: its scripts/nebul_version.py has no command candidate"; exit 1; }
+              cd "$top"
+              # Its stderr (a traceback would quote nebul-src's source) in a file, its last line on a failure. daffin's checks
+              # run apart (checks), once the key is gone.
+              "$py" "$(native "$tool")" --root . candidate "$NEBUL" --from "$(native "$src")" --no-checks 2> "$tmp/nebul-candidate.err" ||
+                { tail -n 1 "$tmp/nebul-candidate.err"; echo "::error::nebul_version.py candidate $NEBUL failed"; exit 1; }
+              grep -E "^commit = \"$NEBUL\""$'\r?$' nebul-version.toml > /dev/null || { echo "::error::nebul_version.py candidate $NEBUL left nebul-version.toml naming another commit: not the candidate's tree"; exit 1; }
+              git diff --binary > "$patch"
+              echo "nebul-pass: daffin $(git rev-parse --short=12 HEAD) on the candidate $NEBUL: $(git diff --shortstat | sed 's/^ *//')"
+              ;;
+            checks)
+              # nebul-version.toml's checks (scripts/nebul-pin.test.mjs holds them to this one). Their output in a file: on a
+              # failure, the failing tests' names alone (TAP's « not ok » lines), never an assertion's quoted source.
+              cd "$top"
+              out="$tmp/nebul-checks.tap"
+              node --test --test-reporter=tap scripts/nebul-pin.test.mjs > "$out" 2>&1 ||
+                { grep -E '^ *not ok ' "$out" | head -n 20; echo "::error::daffin's check of nebul-version.toml failed on the candidate: node --test scripts/nebul-pin.test.mjs"; exit 1; }
+              echo "nebul-pass: daffin's check of nebul-version.toml on the candidate: $(grep -E '^# (pass|fail) ' "$out" | sed 's/^# //' | paste -sd ' ' -)"
+              ;;
+            cargo|same)
+              label=''
+              if [ "$mode" = same ] && [ "${1:-}" != -- ]; then label=${1:-}; [ "$#" = 0 ] || shift; fi
+              [ "${1:-}" != -- ] || shift
+              if [ "$#" = 0 ] || { [ "$mode" = same ] && [ -z "$label" ]; }; then echo "::error::nebul-pass.sh $mode: no test or no command"; exit 2; fi
+              log="$tmp/nebul-pass-$$.log"
+              "$@" 2>&1 | tee "$log"
+              rc=${PIPESTATUS[0]}
+              [ "$rc" != 0 ] || exit 0
+              if [ "$mode" = cargo ]; then
+                mapfile -t failed < <(failed_names "$log")
+                [ "${#failed[@]}" -gt 0 ] || { echo "::error::failed on the candidate (exit $rc) without naming a failing test (a build, a crash): not run again on the base"; exit "$rc"; }
+                # Run to its end, and every failing target naming its failing tests: cargo's last line « error: N targets
+                # failed: » (--no-fail-fast), N its « test result: FAILED. » lines. A target that crashed (a signal, an
+                # abort) has no such line: its tests did not run on the candidate.
+                targets=$(sed -n -E 's/^error: ([0-9]+) targets? failed:\r?$/\1/p' "$log" | tail -n 1)
+                named=$(grep -cE '^test result: FAILED\.' "$log")
+                [ -n "$targets" ] && [ "$targets" = "$named" ] ||
+                  { echo "::error::failed on the candidate (exit $rc): ${targets:-?} test targets failed, $named of them naming their failing tests (a crash, or a run stopped at its first failing target): not run again on the base"; exit "$rc"; }
+                again=("$@" -- --exact "${failed[@]}")
+              else
+                grep -Fx -- "$label" < <(failed_names "$log") > /dev/null ||
+                  { echo "::error::failed on the candidate (exit $rc) without saying test $label ... FAILED (a build, a crash): not run again on the base"; exit "$rc"; }
+                failed=("$label")
+                again=("$@")
+              fi
+              echo "nebul-pass: failing on the candidate: $(joined "${failed[@]}"); once more on the base as committed"
+              git -C "$top" checkout -q -- .
+              "${again[@]}" 2>&1 | tee "$log.base"
+              rc_base=${PIPESTATUS[0]}
+              git -C "$top" apply "$patch" || { echo "::error::the candidate could not be put back"; exit 1; }
+              before=()
+              if [ "$rc_base" != 0 ]; then
+                if [ "$mode" = cargo ]; then mapfile -t before < <(failed_names "$log.base"); else mapfile -t before < <(failed_names "$log.base" | grep -Fx -- "$label"); fi
+                [ "${#before[@]}" -gt 0 ] || { echo "::error::on the base as committed it failed too (exit $rc_base), naming no failing test: nothing to compare"; exit 1; }
+              fi
+              mapfile -t broke < <(LC_ALL=C comm -23 <(printf '%s\n' "${failed[@]}" | LC_ALL=C sort -u) <(printf '%s\n' "${before[@]}" | LC_ALL=C sort -u))
+              if [ "${#broke[@]}" = 0 ]; then
+                echo "::warning::failing before, failing after: $(joined "${failed[@]}")"
+                echo "failing before, failing after: $(joined "${failed[@]}")" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              echo "::error::the candidate broke: $(joined "${broke[@]}") (passing on the base as committed)"
+              exit 1
+              ;;
+            *)
+              echo "usage: nebul-pass.sh candidate | checks | cargo -- COMMAND... | same NAME -- COMMAND..." >&2
+              exit 2
+              ;;
+          esac
+          NEBUL_PASS_SH
+          echo 'NEBUL_PASS_END'
+          } >> "$GITHUB_OUTPUT"
 
   # Node's tests, « Licences » against Cargo.lock, what may go public, the catalogue server, the crates' licences.
   checks:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ inputs.away == '' && inputs.nebul == '' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 30
@@ -192,9 +343,19 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -210,7 +371,20 @@ jobs:
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
+          # A pass on a candidate (the input nebul): the base's crates fetched above, for the reruns on the base; the
+          # candidate put in by the guard's nebul-pass.sh, then its crates fetched.
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$RUNNER_TEMP/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+            echo "NEBUL_RETRY=$RUNNER_TEMP/nebul-pass.sh" >> "$GITHUB_ENV"
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: Room on the disk (the runner's .NET and Haskell)
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -223,10 +397,12 @@ jobs:
       # rely on the in-code guard only (daffin-host's net.rs, the app's net.rs: loopback-only in test builds).
       - name: Tests (every feature), built
         run: cargo test --locked --workspace --all-features --no-run --message-format=short
+      # A pass on a candidate: through nebul-pass.sh (NEBUL_RETRY), which runs the tests failing on the candidate once more
+      # on the base, by name: its arguments after the five below go to cargo.
       - name: Tests (every feature), with no network but loopback
         run: |
           set -euo pipefail
-          sudo --preserve-env unshare --net -- sh -c '
+          ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} sudo --preserve-env unshare --net -- sh -c '
             set -eu
             ip link set lo up || { echo "::error::Loopback could not be raised in the tests namespace"; exit 1; }
             links=$(ip -o link show | wc -l)
@@ -240,9 +416,11 @@ jobs:
               echo "::error::A connection out of the tests namespace did not fail at once (exit $rc, 1 wanted): the tests do not run"
               exit 1
             fi
-            exec setpriv --reuid="$1" --regid="$2" --init-groups env -u SUDO_COMMAND -u SUDO_USER -u SUDO_UID -u SUDO_GID \
-              HOME="$3" PATH="$4" USER="$5" LOGNAME="$5" CARGO_NET_OFFLINE=true \
-              cargo test --locked --offline --workspace --all-features --no-fail-fast --message-format=short
+            uid=$1 gid=$2 home=$3 path=$4 user=$5
+            shift 5
+            exec setpriv --reuid="$uid" --regid="$gid" --init-groups env -u SUDO_COMMAND -u SUDO_USER -u SUDO_UID -u SUDO_GID \
+              HOME="$home" PATH="$path" USER="$user" LOGNAME="$user" CARGO_NET_OFFLINE=true \
+              cargo test --locked --offline --workspace --all-features --no-fail-fast --message-format=short "$@"
           ' _ "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$(id -un)"
       # daffin-0292: the game's pads as real virtual pads, read as a game reads them (crates/daffin-stream-agent
       # tests/agent.rs, the_seats_are_real_pads_a_game_reads): /dev/uinput opened to the runner's user, and the event
@@ -258,7 +436,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=uinput
           sudo chmod 0666 /dev/uinput
-          cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_real_pads_a_game_reads
+          ${NEBUL_RETRY:+"$NEBUL_RETRY" same the_seats_are_real_pads_a_game_reads --} cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_real_pads_a_game_reads
       # daffin-0292's two-player game on those real pads: Ubuntu's RetroArch (no picture, no sound, no window) runs a
       # two-player core the test builds (crates/daffin-stream-agent tests/two_players_core.c: no game file, it writes down
       # each player's presses) while the agent makes the seats' pads as a stream does, the TV's first, then the phone's:
@@ -277,7 +455,7 @@ jobs:
         run: |
           set -euo pipefail
           retroarch --version 2>&1 | sed -n '1,2p'
-          cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_players_one_and_two_in_retroarch
+          ${NEBUL_RETRY:+"$NEBUL_RETRY" same the_seats_are_players_one_and_two_in_retroarch --} cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_players_one_and_two_in_retroarch
       # The same game in Flathub's RetroArch, the one the owner's Home runs (org.libretro.RetroArch, its stable branch, on
       # its KDE runtime), in its sandbox (every device, /run/udev read-only, the host's files but not /tmp): the seats'
       # pads, made once the game runs, reach it through udev inside the sandbox, each its own player, and the core's
@@ -303,10 +481,15 @@ jobs:
         run: |
           set -euo pipefail
           $DAFFIN_TEST_RETROARCH --version 2>&1 | sed -n '1,6p'
-          cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_players_one_and_two_in_retroarch --nocapture
+          ${NEBUL_RETRY:+"$NEBUL_RETRY" same the_seats_are_players_one_and_two_in_retroarch --} cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_players_one_and_two_in_retroarch --nocapture
+      # A pass on a candidate: warnings said, not denied (a deprecation in the candidate is no break; daffin-0392#4).
       - name: Clippy (every target and feature, warnings denied)
         if: always()
-        run: cargo clippy --locked --workspace --all-targets --all-features --message-format=short -- -D warnings
+        env:
+          NEBUL: ${{ inputs.nebul }}
+        run: |
+          if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
+          cargo clippy --locked --workspace --all-targets --all-features --message-format=short -- "${deny[@]}"
 
   # The app's crate (apps/daffin/src-tauri, a workspace of its own) on Linux: its tests and clippy.
   app:
@@ -334,9 +517,19 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -352,7 +545,20 @@ jobs:
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
+          # A pass on a candidate (the input nebul): the base's crates fetched above, for the reruns on the base; the
+          # candidate put in by the guard's nebul-pass.sh, then its crates fetched.
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$RUNNER_TEMP/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+            echo "NEBUL_RETRY=$RUNNER_TEMP/nebul-pass.sh" >> "$GITHUB_ENV"
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: Room on the disk (the runner's .NET and Haskell)
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -390,11 +596,12 @@ jobs:
       - name: Tests, built
         working-directory: apps/daffin/src-tauri
         run: cargo test --locked --no-run --message-format=short
+      # A pass on a candidate: through nebul-pass.sh, as the workspace's.
       - name: Tests, with no network but loopback
         working-directory: apps/daffin/src-tauri
         run: |
           set -euo pipefail
-          sudo --preserve-env unshare --net -- sh -c '
+          ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} sudo --preserve-env unshare --net -- sh -c '
             set -eu
             ip link set lo up || { echo "::error::Loopback could not be raised in the tests namespace"; exit 1; }
             links=$(ip -o link show | wc -l)
@@ -408,14 +615,21 @@ jobs:
               echo "::error::A connection out of the tests namespace did not fail at once (exit $rc, 1 wanted): the tests do not run"
               exit 1
             fi
-            exec setpriv --reuid="$1" --regid="$2" --init-groups env -u SUDO_COMMAND -u SUDO_USER -u SUDO_UID -u SUDO_GID \
-              HOME="$3" PATH="$4" USER="$5" LOGNAME="$5" CARGO_NET_OFFLINE=true \
-              cargo test --locked --offline --no-fail-fast --message-format=short
+            uid=$1 gid=$2 home=$3 path=$4 user=$5
+            shift 5
+            exec setpriv --reuid="$uid" --regid="$gid" --init-groups env -u SUDO_COMMAND -u SUDO_USER -u SUDO_UID -u SUDO_GID \
+              HOME="$home" PATH="$path" USER="$user" LOGNAME="$user" CARGO_NET_OFFLINE=true \
+              cargo test --locked --offline --no-fail-fast --message-format=short "$@"
           ' _ "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$(id -un)"
+      # A pass on a candidate: warnings said, not denied, as the workspace's.
       - name: Clippy (every target, warnings denied)
         if: always()
         working-directory: apps/daffin/src-tauri
-        run: cargo clippy --locked --all-targets --message-format=short -- -D warnings
+        env:
+          NEBUL: ${{ inputs.nebul }}
+        run: |
+          if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
+          cargo clippy --locked --all-targets --message-format=short -- "${deny[@]}"
 
   # The Android app as released (aarch64, release profile), unsigned: the release key stays on fedora1 and Home. Its
   # fonts checked as the release checks them; the APK itself stays here.
@@ -443,9 +657,19 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-linux-android
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -461,7 +685,19 @@ jobs:
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
+          # A pass on a candidate (the input nebul): the candidate put in by the guard's nebul-pass.sh, then its crates
+          # fetched (no test here is run again on the base: a build that fails on the candidate fails the job).
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$RUNNER_TEMP/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -564,9 +800,19 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -582,7 +828,19 @@ jobs:
           export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           (cd apps/daffin/src-tauri && cargo fetch --locked)
+          # A pass on a candidate (the input nebul): the candidate put in by the guard's nebul-pass.sh, then its crates
+          # fetched (the device checks build from the tree: no test here is run again on the base).
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$RUNNER_TEMP/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -788,7 +1046,7 @@ jobs:
   # APK ships), every target, warnings denied: `scripts/gate --target aarch64-linux-android` on fedora1. Nothing kept.
   android-clippy:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ inputs.away == '' && inputs.nebul == '' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 45
@@ -879,10 +1137,20 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - id: deps
         name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -901,9 +1169,23 @@ jobs:
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
           (cd apps/daffin/src-tauri && cargo fetch --locked)
+          # A pass on a candidate (the input nebul): the base's crates fetched above, for the reruns on the base; the
+          # candidate put in by the guard's nebul-pass.sh, then its crates fetched.
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$tmp/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+            echo "NEBUL_RETRY=$tmp/nebul-pass.sh" >> "$GITHUB_ENV"
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
-      - if: steps.registry.outputs.cache-hit != 'true'
+      # Not in a pass on a candidate: its locks would key it.
+      - if: steps.registry.outputs.cache-hit != 'true' && inputs.nebul == ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -911,12 +1193,18 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: windows-cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
+      # A pass on a candidate: clippy's warnings said, not denied; the tests through nebul-pass.sh (NEBUL_RETRY), which runs
+      # those failing on the candidate once more on the base, by name.
       - name: "Clippy: the workspace (every target and feature, warnings denied)"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: cargo clippy --locked --workspace --all-features --all-targets --message-format=short -- -D warnings
+        env:
+          NEBUL: ${{ inputs.nebul }}
+        run: |
+          if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
+          cargo clippy --locked --workspace --all-features --all-targets --message-format=short -- "${deny[@]}"
       - name: "Tests: the workspace"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: cargo test --locked --workspace --no-fail-fast --message-format=short
+        run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --workspace --no-fail-fast --message-format=short
       - id: release
         name: The host and the stream agent, as released
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
@@ -948,11 +1236,15 @@ jobs:
       - name: "Clippy: the app's crate (every target, warnings denied)"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
-        run: cargo clippy --locked --all-targets --message-format=short -- -D warnings
+        env:
+          NEBUL: ${{ inputs.nebul }}
+        run: |
+          if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
+          cargo clippy --locked --all-targets --message-format=short -- "${deny[@]}"
       - name: "Tests: the app's crate"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
-        run: cargo test --locked --no-fail-fast --message-format=short
+        run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --no-fail-fast --message-format=short
 
   # The runner's real desktop on Windows Server 2022 (build 20348), end to end: the same check as the windows job's, on a
   # Windows where WGC's session has no MinUpdateInterval (documented from 10.0.26100), as the owner's Laptop (22631,
@@ -985,9 +1277,19 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -1005,7 +1307,19 @@ jobs:
           export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
+          # A pass on a candidate (the input nebul): the candidate put in by the guard's nebul-pass.sh, then its crates
+          # fetched (its end-to-end check drives this job's builds: it is not run again on the base).
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$tmp/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: The host and the stream agent, as released, and the device (stream_probe)
         run: |
@@ -1091,7 +1405,7 @@ jobs:
   # Windows), never with the placeholder build.rs writes for cargo.
   windows-installer:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ inputs.away == '' && inputs.nebul == '' }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 90
@@ -1383,9 +1697,19 @@ jobs:
           restore-keys: windows-cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -1404,7 +1728,19 @@ jobs:
           # The host's workspace too, when the installer carries daffin-host (apps/daffin/scripts/windows-package.sh).
           if [ -f apps/daffin/scripts/windows-package.sh ]; then cargo fetch --locked; fi
           (cd apps/daffin/src-tauri && cargo fetch --locked)
+          # A pass on a candidate (the input nebul): the candidate put in by the guard's nebul-pass.sh, then its crates
+          # fetched (the installers are built from the tree: no check here is run again on the base).
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$tmp/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - id: tauri-cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1519,7 +1855,7 @@ jobs:
   # gets through and what does not, as measured on 2026-10-23. It prints its checks only.
   office-bench:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ inputs.away == '' && inputs.nebul == '' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 15
@@ -1594,9 +1930,19 @@ jobs:
           restore-keys: cargo-registry-
       - name: Rust toolchain
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
         run: |
           set -euo pipefail
           [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
@@ -1613,7 +1959,19 @@ jobs:
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
           cargo fetch --locked
           (cd apps/daffin/src-tauri && cargo fetch --locked)
+          # A pass on a candidate (the input nebul): the candidate put in by the guard's nebul-pass.sh, then its crates
+          # fetched (its end-to-end checks drive builds of the tree: none is run again on the base).
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$RUNNER_TEMP/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+          fi
           rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
           echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
       - name: Room on the disk (the runner's .NET and Haskell)
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -1791,7 +2149,7 @@ jobs:
   # scripts' own Python tests.
   player-tools:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ inputs.away == '' && inputs.nebul == '' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 20
@@ -1832,7 +2190,7 @@ jobs:
   # One line per job: what the train reads (gh run view --repo moukrea/daffin <run>).
   summary:
     needs: [checks, workspace, app, android-release, android-emulator, android-clippy, player-tools, windows, windows-capture-2022, windows-installer, windows-smoke, office-bench, away-e2e]
-    if: ${{ always() && inputs.away == '' }}
+    if: ${{ always() && inputs.away == '' && inputs.nebul == '' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
@@ -1850,4 +2208,31 @@ jobs:
             jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$NEEDS"
           } >> "$GITHUB_STEP_SUMMARY"
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          [ "$(jq '[.[] | select(.result != "success")] | length' <<< "$NEEDS")" = 0 ]
+
+  # A pass on a candidate's verdict, what nebul-src's scripts/nebul_version.py `passes` reads with the run's conclusion:
+  # green only when every job of the pass concluded success (a skipped or cancelled one is red). A job that passed with
+  # « failing before, failing after » says so in its own summary.
+  verdict:
+    needs: [workspace, app, android-release, android-emulator, windows, windows-capture-2022, windows-smoke, away-e2e]
+    if: ${{ always() && inputs.nebul != '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Every job of the pass, green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          SHA: ${{ inputs.sha }}
+          NEBUL: ${{ inputs.nebul }}
+        run: |
+          {
+            echo "### nebul-src ${NEBUL:0:12} on daffin-src ${SHA:0:12}"
+            echo
+            echo "| Job | Result |"
+            echo "|---|---|"
+            jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$NEEDS"
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          [ "$(jq 'length' <<< "$NEEDS")" = 8 ] || { echo "::error::the pass has 8 jobs"; exit 1; }
           [ "$(jq '[.[] | select(.result != "success")] | length' <<< "$NEEDS")" = 0 ]
