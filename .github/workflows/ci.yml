@@ -773,6 +773,19 @@ jobs:
             if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
             console.log('the APK holds no font but the allowed one');
           "
+      # Ready for devices whose memory pages are 16 KB (Google Play's rule from 1 Feb 2027; daffin-0417): every native
+      # library's LOAD segments aligned on 16 KB (apk-page-size.mjs) and stored on a 16 KB boundary of the zip (zipalign
+      # -c -P 16), as android-release.sh refuses a release otherwise. An older commit without the check: nothing.
+      - name: The APK's 16 KB page alignment
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          script=apps/daffin/scripts/apk-page-size.mjs
+          [ -f "$script" ] || { echo "no 16 KB page check in this commit"; exit 0; }
+          node "$script" "$APK_PATH"
+          zipalign="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)/zipalign"
+          "$zipalign" -c -P 16 -v 4 "$APK_PATH" > "$RUNNER_TEMP/zipalign.log" || { grep -F 'BAD' "$RUNNER_TEMP/zipalign.log" | head -5; exit 1; }
+          echo "zipalign -c -P 16: verification successful"
 
   # The app on an Android emulator (x86_64, debug build, KVM, AOSP image): it installs, starts, stays up with its page, without a
   # crash or an « isn't responding » dialog.
@@ -889,6 +902,18 @@ jobs:
           [ -n "$apk" ] || { echo "::error::no APK"; exit 1; }
           echo "built $apk: $(stat -c %s "$apk") bytes"
           echo "APK_PATH=$PWD/$apk" >> "$GITHUB_ENV"
+      # The x86_64 library ready for 16 KB memory pages too (daffin-0417; android-release's step above), with the
+      # runner's own Node (the script needs nothing newer than 18). An older commit without the check: nothing.
+      - name: The APK's 16 KB page alignment
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          script=apps/daffin/scripts/apk-page-size.mjs
+          [ -f "$script" ] || { echo "no 16 KB page check in this commit"; exit 0; }
+          node "$script" "$APK_PATH"
+          zipalign="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)/zipalign"
+          "$zipalign" -c -P 16 -v 4 "$APK_PATH" > "$RUNNER_TEMP/zipalign.log" || { grep -F 'BAD' "$RUNNER_TEMP/zipalign.log" | head -5; exit 1; }
+          echo "zipalign -c -P 16: verification successful"
       # The app's JVM unit tests' dependencies (junit and what it needs), which the APK build never resolves, fetched into
       # Gradle's cache before it is saved (android-unit-tests.sh --deps-only): « The update, as a phone gets it » then runs
       # those tests with Gradle offline (DAFFIN_UNIT_TESTS_OFFLINE). Until 20 Nov 2026 that step downloaded junit in every
