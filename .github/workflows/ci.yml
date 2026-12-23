@@ -631,8 +631,9 @@ jobs:
           if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
           cargo clippy --locked --all-targets --message-format=short -- "${deny[@]}"
 
-  # The Android app as released (aarch64, release profile), unsigned: the release key stays on fedora1 and Home. Its
-  # fonts checked as the release checks them; the APK itself stays here.
+  # The Android app as released (one APK for every processor of the commit's apk-abis.mjs, release profile), unsigned: the
+  # release key stays on fedora1 and Home. Its fonts and its processors checked as the release checks them; the APK
+  # itself stays here.
   android-release:
     needs: guard
     if: ${{ inputs.away == '' }}
@@ -653,10 +654,27 @@ jobs:
             ~/.cargo/registry/cache
           key: cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
           restore-keys: cargo-registry-
-      - name: Rust toolchain (aarch64 Android)
+      # The processors the commit's release is for (apk-abis.mjs: 64-bit ARM and, since daffin-0119, the 32-bit ARM of
+      # TVs and boxes), as the Tauri CLI and rustup name them; the runner's own Node reads them. An older commit without
+      # the list: 64-bit ARM alone, as it shipped.
+      - name: The release's processors
         run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          script=apps/daffin/scripts/apk-abis.mjs
+          targets=aarch64 rust=aarch64-linux-android
+          if [ -f "$script" ]; then
+            targets=$(node "$script" targets)
+            rust=$(node "$script" rust)
+          fi
+          echo "ANDROID_TARGETS=$targets" >> "$GITHUB_ENV"
+          echo "ANDROID_RUST=$rust" >> "$GITHUB_ENV"
+          echo "the release's processors: $targets"
+      - name: Rust toolchain (the release's Android targets)
+        run: |
+          read -ra rust <<< "$ANDROID_RUST"
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-linux-android
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "${rust[@]}"
       # A pass on a candidate: a Python for the candidate's nebul_version.py (3.11 or later), the runner's own left in place.
       - id: nebul-python
         if: ${{ inputs.nebul != '' }}
@@ -726,7 +744,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - name: The APK (aarch64, release, unsigned)
+      - name: The APK (every processor of the release, release profile, unsigned)
         working-directory: apps/daffin
         run: |
           set -euo pipefail
@@ -738,7 +756,8 @@ jobs:
           # Gradle's verdict, nothing else.
           apk_log_errors() { grep -E '^[[:space:]]*(error|warning)(\[[A-Za-z0-9]+\])?: |^[[:space:]]+--> |^[ew]: |^FAILURE: |^BUILD (SUCCESSFUL|FAILED)|^\* What went wrong|^> |^[[:space:]]*(Error|Warn) |Finished' "$RUNNER_TEMP/apk.log" | head -200 || true; }
           export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.configuration-cache=false"
-          cargo tauri android build --apk --ci --target aarch64 > "$RUNNER_TEMP/apk.log" 2>&1 || { apk_log_errors; exit 1; }
+          read -ra targets <<< "$ANDROID_TARGETS"
+          cargo tauri android build --apk --ci --target "${targets[@]}" > "$RUNNER_TEMP/apk.log" 2>&1 || { apk_log_errors; exit 1; }
           apk_log_errors | tail -5
           apk=$(find src-tauri/gen/android/app/build/outputs/apk/universal/release -name "*.apk" | sort | head -1)
           [ -n "$apk" ] || { echo "::error::no APK"; exit 1; }
@@ -786,6 +805,18 @@ jobs:
           zipalign="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)/zipalign"
           "$zipalign" -c -P 16 -v 4 "$APK_PATH" > "$RUNNER_TEMP/zipalign.log" || { grep -F 'BAD' "$RUNNER_TEMP/zipalign.log" | head -5; exit 1; }
           echo "zipalign -c -P 16: verification successful"
+      # The app's library for each of the release's processors in this one APK, with its size (apk-abis.mjs), as
+      # android-release.sh refuses a release otherwise; then the processors aapt2 finds in it. An older commit without
+      # the list: nothing.
+      - name: The APK's processors
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          script=apps/daffin/scripts/apk-abis.mjs
+          [ -f "$script" ] || { echo "no list of the release's processors in this commit"; exit 0; }
+          node "$script" check "$APK_PATH"
+          aapt2="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)/aapt2"
+          "$aapt2" dump badging "$APK_PATH" | grep '^native-code:'
 
   # The app on an Android emulator (x86_64, debug build, KVM, AOSP image): it installs, starts, stays up with its page, without a
   # crash or an « isn't responding » dialog.
@@ -1067,8 +1098,9 @@ jobs:
           $G bash "$script" update --serial "$serial"
 
   # The app's Rust as phones run it (« CI honnête », daffin-0171): no other job lints the code under
-  # cfg(target_os = "android"), and the APK's build neither lints it nor compiles its tests. Clippy for aarch64 (what the
-  # APK ships), every target, warnings denied: `scripts/gate --target aarch64-linux-android` on fedora1. Nothing kept.
+  # cfg(target_os = "android"), and the APK's build neither lints it nor compiles its tests. Clippy for each processor the
+  # commit's release is for (apk-abis.mjs), every target, warnings denied: `scripts/gate --target aarch64-linux-android`
+  # and `--target armv7-linux-androideabi` on fedora1. Nothing kept.
   android-clippy:
     needs: guard
     if: ${{ inputs.away == '' && inputs.nebul == '' }}
@@ -1089,10 +1121,21 @@ jobs:
             ~/.cargo/registry/cache
           key: cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
           restore-keys: cargo-registry-
-      - name: Rust toolchain (aarch64 Android, clippy)
+      # As android-release's step above: an older commit without the list, 64-bit ARM alone.
+      - name: The release's processors
         run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          script=apps/daffin/scripts/apk-abis.mjs
+          rust=aarch64-linux-android
+          [ ! -f "$script" ] || rust=$(node "$script" rust)
+          echo "ANDROID_RUST=$rust" >> "$GITHUB_ENV"
+          echo "the release's processors: $rust"
+      - name: Rust toolchain (the release's Android targets, clippy)
+        run: |
+          read -ra rust <<< "$ANDROID_RUST"
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
-          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-linux-android
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "${rust[@]}"
       - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
         env:
           NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
@@ -1120,16 +1163,28 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           [ -d "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" ] || "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           bin="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          [ -x "$bin/aarch64-linux-android24-clang" ] || { echo "::error::no NDK clang for aarch64-linux-android"; exit 1; }
-          {
-            echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang"
-            echo "CXX_aarch64_linux_android=$bin/aarch64-linux-android24-clang++"
-            echo "AR_aarch64_linux_android=$bin/llvm-ar"
-            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang"
-          } >> "$GITHUB_ENV"
-      - name: Clippy for Android (aarch64, every target, warnings denied)
+          for target in $ANDROID_RUST; do
+            # The NDK names its 32-bit ARM compiler armv7a (as scripts/gate says too).
+            clang=${target/armv7-linux-androideabi/armv7a-linux-androideabi}24-clang
+            [ -x "$bin/$clang" ] || { echo "::error::no NDK clang for $target"; exit 1; }
+            triple=${target//-/_}
+            {
+              echo "CC_$triple=$bin/$clang"
+              echo "CXX_$triple=$bin/$clang++"
+              echo "AR_$triple=$bin/llvm-ar"
+              echo "CARGO_TARGET_${triple^^}_LINKER=$bin/$clang"
+            } >> "$GITHUB_ENV"
+          done
+      # Every processor is linted even after one fails, so that one run says all that breaks.
+      - name: Clippy for Android (every processor of the release, every target, warnings denied)
         working-directory: apps/daffin/src-tauri
-        run: cargo clippy --locked --target aarch64-linux-android --all-targets --message-format=short -- -D warnings
+        run: |
+          rc=0
+          for target in $ANDROID_RUST; do
+            echo "clippy for $target"
+            cargo clippy --locked --target "$target" --all-targets --message-format=short -- -D warnings || rc=1
+          done
+          exit "$rc"
 
   # Windows (MSVC): the host's workspace and the app's crate, clippy and tests, and the host and the stream agent built as
   # they ship (kept nowhere: no artifact). Every step runs even after one fails, so that one run says all that breaks.
