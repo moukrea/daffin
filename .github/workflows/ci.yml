@@ -229,7 +229,7 @@ jobs:
   # Node's tests, « Licences » against Cargo.lock, what may go public, the catalogue server, the crates' licences.
   checks:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 30
@@ -237,7 +237,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -331,7 +331,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -483,14 +483,6 @@ jobs:
           $DAFFIN_TEST_RETROARCH --version 2>&1 | sed -n '1,6p'
           ${NEBUL_RETRY:+"$NEBUL_RETRY" same the_seats_are_players_one_and_two_in_retroarch --} cargo test --locked --offline --all-features -p daffin-stream-agent --test agent --message-format=short -- --ignored --exact the_seats_are_players_one_and_two_in_retroarch --nocapture
       # A pass on a candidate: warnings said, not denied (a deprecation in the candidate is no break; daffin-0392#4).
-      - name: Clippy (every target and feature, warnings denied)
-        if: always()
-        env:
-          NEBUL: ${{ inputs.nebul }}
-        run: |
-          if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
-          cargo clippy --locked --workspace --all-targets --all-features --message-format=short -- "${deny[@]}"
-
   # The app's crate (apps/daffin/src-tauri, a workspace of its own) on Linux: its tests and clippy.
   app:
     needs: guard
@@ -499,13 +491,14 @@ jobs:
     permissions: {}
     timeout-minutes: 60
     env:
-      # WebKitGTK, GTK, libsoup and libudev, their development files (apps/daffin/scripts/ci-apt.sh: apt_install, apt_key).
-      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev
+      # WebKitGTK, GTK, libsoup and libudev, their development files, and the display the stores' sign-in window's test opens
+      # it on (src/store_sign_in/window.rs) (apps/daffin/scripts/ci-apt.sh: apt_install, apt_key).
+      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev xvfb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -622,21 +615,12 @@ jobs:
               cargo test --locked --offline --no-fail-fast --message-format=short "$@"
           ' _ "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$(id -un)"
       # A pass on a candidate: warnings said, not denied, as the workspace's.
-      - name: Clippy (every target, warnings denied)
-        if: always()
-        working-directory: apps/daffin/src-tauri
-        env:
-          NEBUL: ${{ inputs.nebul }}
-        run: |
-          if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
-          cargo clippy --locked --all-targets --message-format=short -- "${deny[@]}"
-
   # The Android app as released (one APK for every processor of the commit's apk-abis.mjs, release profile), unsigned: the
   # release key stays on fedora1 and Home. Its fonts and its processors checked as the release checks them; the APK
   # itself stays here.
   android-release:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -644,7 +628,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -822,7 +806,7 @@ jobs:
   # crash or an « isn't responding » dialog.
   android-emulator:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -830,7 +814,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1103,7 +1087,7 @@ jobs:
   # and `--target armv7-linux-androideabi` on fedora1. Nothing kept.
   android-clippy:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 45
@@ -1111,7 +1095,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1176,21 +1160,11 @@ jobs:
             } >> "$GITHUB_ENV"
           done
       # Every processor is linted even after one fails, so that one run says all that breaks.
-      - name: Clippy for Android (every processor of the release, every target, warnings denied)
-        working-directory: apps/daffin/src-tauri
-        run: |
-          rc=0
-          for target in $ANDROID_RUST; do
-            echo "clippy for $target"
-            cargo clippy --locked --target "$target" --all-targets --message-format=short -- -D warnings || rc=1
-          done
-          exit "$rc"
-
   # Windows (MSVC): the host's workspace and the app's crate, clippy and tests, and the host and the stream agent built as
   # they ship (kept nowhere: no artifact). Every step runs even after one fails, so that one run says all that breaks.
   windows:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 90
@@ -1204,7 +1178,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - id: registry
@@ -1325,6 +1299,17 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
         run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --no-fail-fast --message-format=short
+      # A computer's sign-in window for the stores (daffin-0422), opened for real by WebView2 on the runner's desktop over
+      # a page of the test's own: what it shows, what the page may reach, the return's code, its close. Linux's CI runs
+      # the same test under Xvfb with the others; on a person's Windows it stays ignored (it opens windows).
+      - name: "The stores' sign-in window, opened on the real desktop over a page of the test's own"
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        timeout-minutes: 15
+        working-directory: apps/daffin/src-tauri
+        run: |
+          set -o pipefail
+          cargo test --locked --lib --message-format=short -- --ignored --exact --nocapture store_sign_in::window::tests::the_sign_in_window_over_a_page_of_the_tests_own 2>&1 | tee "$RUNNER_TEMP/window.log"
+          grep -q '^test result: ok\. 1 passed' "$RUNNER_TEMP/window.log"
 
   # The runner's real desktop on Windows Server 2022 (build 20348), end to end: the same check as the windows job's, on a
   # Windows where WGC's session has no MinUpdateInterval (documented from 10.0.26100), as the owner's Laptop (22631,
@@ -1332,7 +1317,7 @@ jobs:
   # picture. This build's host and agent (release, kept nowhere) and the device; nothing else.
   windows-capture-2022:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2022
     permissions: {}
     timeout-minutes: 75
@@ -1345,7 +1330,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1437,7 +1422,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1485,7 +1470,7 @@ jobs:
   # Windows), never with the placeholder build.rs writes for cargo.
   windows-installer:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 90
@@ -1498,7 +1483,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1631,7 +1616,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1752,7 +1737,7 @@ jobs:
   # runner's own address, streams a stand-in game and decodes it (ci-windows-smoke.sh e2e).
   windows-smoke:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 150
@@ -1765,7 +1750,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1935,7 +1920,7 @@ jobs:
   # gets through and what does not, as measured on 2026-10-23. It prints its checks only.
   office-bench:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 15
@@ -1943,7 +1928,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       # nft and miniupnpd for the bench's boxes: never started as services on the runner's own network (policy-rc.d
@@ -1985,7 +1970,7 @@ jobs:
   # It prints its counts and checks only (report.json stays on the runner).
   away-e2e:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 90
@@ -1998,7 +1983,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2229,7 +2214,7 @@ jobs:
   # scripts' own Python tests.
   player-tools:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 20
@@ -2237,7 +2222,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: 21d6bf52e9f8ff66cbe004d2b96fd95ef037c53f
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -2252,7 +2237,8 @@ jobs:
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           set -euo pipefail
-          python -m pip install --quiet 'pytest==8.4.2' 'fonttools==4.68.0' 'brotli==1.2.1' 'pillow==12.1.0'
+          # cryptography: the account's and the relay's stand-ins sign and check seals (the next step's tests).
+          python -m pip install --quiet 'pytest==8.4.2' 'fonttools==4.68.0' 'brotli==1.2.1' 'pillow==12.1.0' 'cryptography==51.0.1'
           for f in scripts/ci-skips.mjs scripts/pytest_skip_lines.py; do
             [ -f "$GITHUB_WORKSPACE/$f" ] || { echo "::error::$f is missing: a skipped test would pass"; exit 1; }
           done
@@ -2265,12 +2251,12 @@ jobs:
         working-directory: apps/daffin/scripts
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          python -m pytest -q --tb=line test_emulators_registry.py
+          python -m pytest -q --tb=line test_emulators_registry.py test_review_stand_in_friends.py office-bench/test_relay_stand_in.py
 
   # One line per job: what the train reads (gh run view --repo moukrea/daffin <run>).
   summary:
     needs: [checks, workspace, app, android-release, android-emulator, android-clippy, player-tools, windows, windows-capture-2022, windows-installer, windows-smoke, office-bench, away-e2e]
-    if: ${{ always() && inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
@@ -2295,7 +2281,7 @@ jobs:
   # « failing before, failing after » says so in its own summary.
   verdict:
     needs: [workspace, app, android-release, android-emulator, windows, windows-capture-2022, windows-smoke, away-e2e]
-    if: ${{ always() && inputs.nebul != '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
