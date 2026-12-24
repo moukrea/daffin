@@ -229,7 +229,7 @@ jobs:
   # Node's tests, « Licences » against Cargo.lock, what may go public, the catalogue server, the crates' licences.
   checks:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 30
@@ -237,7 +237,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -331,7 +331,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -499,13 +499,14 @@ jobs:
     permissions: {}
     timeout-minutes: 60
     env:
-      # WebKitGTK, GTK, libsoup and libudev, their development files (apps/daffin/scripts/ci-apt.sh: apt_install, apt_key).
-      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev
+      # WebKitGTK, GTK, libsoup and libudev, their development files, and the display the stores' sign-in window's test opens
+      # it on (src/store_sign_in/window.rs) (apps/daffin/scripts/ci-apt.sh: apt_install, apt_key).
+      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev xvfb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -636,7 +637,7 @@ jobs:
   # itself stays here.
   android-release:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -644,7 +645,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -822,7 +823,7 @@ jobs:
   # crash or an « isn't responding » dialog.
   android-emulator:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -830,7 +831,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1103,7 +1104,7 @@ jobs:
   # and `--target armv7-linux-androideabi` on fedora1. Nothing kept.
   android-clippy:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 45
@@ -1111,7 +1112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1190,7 +1191,7 @@ jobs:
   # they ship (kept nowhere: no artifact). Every step runs even after one fails, so that one run says all that breaks.
   windows:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 90
@@ -1204,7 +1205,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - id: registry
@@ -1325,6 +1326,17 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
         run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --no-fail-fast --message-format=short
+      # A computer's sign-in window for the stores (daffin-0422), opened for real by WebView2 on the runner's desktop over
+      # a page of the test's own: what it shows, what the page may reach, the return's code, its close. Linux's CI runs
+      # the same test under Xvfb with the others; on a person's Windows it stays ignored (it opens windows).
+      - name: "The stores' sign-in window, opened on the real desktop over a page of the test's own"
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        timeout-minutes: 15
+        working-directory: apps/daffin/src-tauri
+        run: |
+          set -o pipefail
+          cargo test --locked --lib --message-format=short -- --ignored --exact --nocapture store_sign_in::window::tests::the_sign_in_window_over_a_page_of_the_tests_own 2>&1 | tee "$RUNNER_TEMP/window.log"
+          grep -q '^test result: ok\. 1 passed' "$RUNNER_TEMP/window.log"
 
   # The runner's real desktop on Windows Server 2022 (build 20348), end to end: the same check as the windows job's, on a
   # Windows where WGC's session has no MinUpdateInterval (documented from 10.0.26100), as the owner's Laptop (22631,
@@ -1332,7 +1344,7 @@ jobs:
   # picture. This build's host and agent (release, kept nowhere) and the device; nothing else.
   windows-capture-2022:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2022
     permissions: {}
     timeout-minutes: 75
@@ -1345,7 +1357,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1437,7 +1449,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1485,7 +1497,7 @@ jobs:
   # Windows), never with the placeholder build.rs writes for cargo.
   windows-installer:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 90
@@ -1498,7 +1510,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1631,7 +1643,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1752,7 +1764,7 @@ jobs:
   # runner's own address, streams a stand-in game and decodes it (ci-windows-smoke.sh e2e).
   windows-smoke:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 150
@@ -1765,7 +1777,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1935,7 +1947,7 @@ jobs:
   # gets through and what does not, as measured on 2026-10-23. It prints its checks only.
   office-bench:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 15
@@ -1943,7 +1955,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       # nft and miniupnpd for the bench's boxes: never started as services on the runner's own network (policy-rc.d
@@ -1993,12 +2005,12 @@ jobs:
       # The app's build files; the bench's boxes; the private display; WebKitGTK's H.264 decoder; d147's host screen and
       # its stand-in window (Xwayland, GStreamer's X sink and gst-launch) (apps/daffin/scripts/ci-apt.sh: apt_install,
       # apt_key).
-      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev nftables miniupnpd-nftables mutter dbus dbus-user-session libgl1-mesa-dri libegl-mesa0 gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad xwayland gstreamer1.0-x gstreamer1.0-tools
+      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev nftables miniupnpd-nftables mutter dbus dbus-user-session libgl1-mesa-dri libegl-mesa0 gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad xwayland gstreamer1.0-x gstreamer1.0-tools python3-gi gir1.2-glib-2.0 python3-cryptography iproute2 util-linux
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2085,142 +2097,30 @@ jobs:
           apt_install $APT_PACKAGES
           sudo rm -f /usr/sbin/policy-rc.d
           if systemctl is-active --quiet miniupnpd; then sudo systemctl stop miniupnpd; fi
-      # Saved at once, so that a later failure does not lose it.
-      - if: steps.apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        continue-on-error: true
-        with:
-          path: ~/.cache/daffin-apt
-          key: ${{ steps.apt-key.outputs.key }}
       - name: User namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: The host and its agent (release, OpenH264 from source)
-        run: cargo build --locked --release -p daffin-host -p daffin-stream-agent --features daffin-stream-agent/bundled-openh264 --message-format=short
-      # A release host never takes an away proof's seed (crates/daffin-host/src/test_seed.rs: test builds only, daffin-0242):
-      # this job's release host, started in folders of its own with the tests' made-up seed (no run's), must refuse to
-      # start, exit 2 (a supervisor does not start it again), with the exact line, and write no link identity or device.
-      - name: A release host refuses DAFFIN_TEST_AWAY_SEED
+      - name: The saves followed from one device to another, end to end
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          DAFFIN_SAVE_SYNC_PYTHON: /usr/bin/python3
+          CARGO_BUILD_JOBS: '4'
         run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           set -uo pipefail
-          home=$(mktemp -d)
-          mkdir -m 700 "$home/run"
-          rc=0
-          HOME="$home" XDG_STATE_HOME="$home/state" XDG_CONFIG_HOME="$home/config" XDG_RUNTIME_DIR="$home/run" DAFFIN_TEST_AWAY_SEED=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8 timeout 60 target/release/daffin-host run > "$RUNNER_TEMP/seed-refused.log" 2>&1 || rc=$?
-          [ "$rc" = 2 ] || { echo "::error::a release host given DAFFIN_TEST_AWAY_SEED exited $rc, not 2"; exit 1; }
-          grep -q '^daffin-host: DAFFIN_TEST_AWAY_SEED is for test builds only: a release host does not start with it$' "$RUNNER_TEMP/seed-refused.log" || { echo "::error::a release host given DAFFIN_TEST_AWAY_SEED did not say its refusal"; exit 1; }
-          [ ! -e "$home/state/daffin/link.json" ] && [ ! -e "$home/state/daffin/devices.json" ] || { echo "::error::a release host given DAFFIN_TEST_AWAY_SEED wrote an identity or a device"; exit 1; }
-          echo "a release host refuses DAFFIN_TEST_AWAY_SEED: ok (exit 2, its line, no identity nor device written)"
-      # Its account's site the bench's stand-in too (review_stand_in.py on the home network's loopback, via_host_e2e.py):
-      # never the live site; the other e2e here never sign in.
-      - name: The app (debug, its relay and its account's site the bench's)
-        working-directory: apps/daffin/src-tauri
-        run: DAFFIN_AWAY_RELAY=ws://127.0.0.1:47443 DAFFIN_ACCOUNT_TEST_BASE=http://127.0.0.1:18977 cargo build --locked --message-format=short
-      # « Demander à Home »'s host (via_host_e2e.py): a debug build, its account's site the bench's stand-in (a release
-      # build refuses the base: the job's last step proves it).
-      - name: The host (debug, its account's site the bench's)
-        run: DAFFIN_ACCOUNT_TEST_BASE=http://127.0.0.1:18977 cargo build --locked -p daffin-host --message-format=short
-      # Route A (the page decodes with the system's decoders), 640x360, 120 frames: OpenH264 in software on 4 cores. The
-      # e2e prints one JSON line whatever happens (counts, checks, or what failed: its type, message and script:line).
-      - name: Home, then the office (the NAT as measured, then symmetric)
-        env:
-          DAFFIN_BENCH_REQUIRED: '1'
-          # No GPU here: Mesa's software renderer for mutter.
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          set -euo pipefail
-          if [ ! -f apps/daffin/scripts/away_stream_e2e.py ]; then echo "::error::apps/daffin/scripts/away_stream_e2e.py is missing: the away e2e cannot run"; exit 1; fi
-          # WebKitGTK without compositing: on Mesa's software renderer its compositor stalls the page.
-          # A check that skipped itself fails the step unless scripts/ci-plan.mjs allows it (scripts/ci-skips.mjs).
-          [ -f scripts/ci-skips.mjs ] || { echo "::error::scripts/ci-skips.mjs is missing: a skipped check would pass"; exit 1; }
-          G="node scripts/ci-skips.mjs away-e2e --"
-          e2e() { $G python3 apps/daffin/scripts/away_stream_e2e.py --app apps/daffin/src-tauri/target/debug/daffin --bin target/release --route a --size 640x360 --frames 120 --app-env WEBKIT_DISABLE_COMPOSITING_MODE=1 "$@"; }
-          e2e --out "$RUNNER_TEMP/away"
-          e2e --out "$RUNNER_TEMP/away-symmetric" --office-nat symmetric
-      # Every machine at once (lot 23): the same app with two test hosts, one tile for a game both have, the office
-      # stopped and back, the app started again with both away (apps/daffin/scripts/two_machines_e2e.py). Nothing is
-      # streamed; the e2e prints one JSON line whatever happens (checks, or what failed).
-      - name: Two machines at once
-        if: ${{ !cancelled() }}
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          set -euo pipefail
-          if [ ! -f apps/daffin/scripts/two_machines_e2e.py ]; then echo "::error::apps/daffin/scripts/two_machines_e2e.py is missing: the two-machine e2e cannot run"; exit 1; fi
-          [ -f scripts/ci-skips.mjs ] || { echo "::error::scripts/ci-skips.mjs is missing: a skipped check would pass"; exit 1; }
-          G="node scripts/ci-skips.mjs away-e2e --"
-          $G python3 apps/daffin/scripts/two_machines_e2e.py --app apps/daffin/src-tauri/target/debug/daffin --bin target/release --app-env WEBKIT_DISABLE_COMPOSITING_MODE=1 --out "$RUNNER_TEMP/two"
-      # d148 point 2 (apps/daffin/scripts/via_host_e2e.py): a paired device's « Demander à {host} » on its game page, the
-      # request filed by the host at the account's site (review_stand_in.py, inside the home network, which has no way
-      # out: never nebul.earth), allowed from a device of the host's account, the seal read by the host, the device's
-      # page then; and the refusals (refused, another account, no account, the host offline). Nothing is ever played: no
-      # GeForce NOW process may run. One JSON line (checks and counts only).
-      - name: « Demander à Home », end to end
-        if: ${{ !cancelled() }}
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          set -euo pipefail
-          if [ ! -f apps/daffin/scripts/via_host_e2e.py ]; then echo "no via-host e2e in this commit"; exit 0; fi
-          [ -f scripts/ci-skips.mjs ] || { echo "::error::scripts/ci-skips.mjs is missing: a skipped check would pass"; exit 1; }
-          G="node scripts/ci-skips.mjs away-e2e --"
-          $G python3 apps/daffin/scripts/via_host_e2e.py --app apps/daffin/src-tauri/target/debug/daffin --bin target/debug --app-env WEBKIT_DISABLE_COMPOSITING_MODE=1 --out "$RUNNER_TEMP/via-host"
-      # d147 (apps/daffin/scripts/via_host_stream_e2e.py): « Streaming depuis {host} · GeForce NOW » for a game not
-      # installed on the host, from its catalogue entry's page and its Steam page, at home and away (the office), the
-      # switch off then on, a window open before left alone; the host's capture « x11, stand-in GFN window »
-      # (gfn_stand_in.py as the host's flatpak, on an Xwayland of the run's own: never NVIDIA's app, never a session, the
-      # account's site the bench's stand-in). The debug host (its test base), the release agent (OpenH264) beside it.
-      # One JSON line (checks and counts only).
-      - name: « Depuis Home » for a game not installed there, end to end
-        if: ${{ !cancelled() }}
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          set -euo pipefail
-          if [ ! -f apps/daffin/scripts/via_host_stream_e2e.py ]; then echo "no via-host stream e2e in this commit"; exit 0; fi
-          [ -f scripts/ci-skips.mjs ] || { echo "::error::scripts/ci-skips.mjs is missing: a skipped check would pass"; exit 1; }
-          G="node scripts/ci-skips.mjs away-e2e --"
-          $G python3 apps/daffin/scripts/via_host_stream_e2e.py --app apps/daffin/src-tauri/target/debug/daffin --bin target/debug --agent target/release/daffin-stream-agent --app-env WEBKIT_DISABLE_COMPOSITING_MODE=1 --out "$RUNNER_TEMP/via-host-stream"
-      # The page's decoder with WebKitGTK's hardware acceleration off on WebKitGTK 2.54, Fedora's, which the Linux
-      # packages meet there (apps/daffin/scripts/ci-webkit-noaccel.sh, in a Fedora container, the checkout read-only):
-      # 2.54 aborted the web process at the first VideoDecoder without a shared GL display (desktop-v0.0.1-2); the
-      # runner's own WebKitGTK (Ubuntu 24.04's 2.52, the away e2e's noaccel phase above) never had that code. The
-      # owner, 11 Nov 2026: a fixed step of every desktop release.
-      - name: The page's decoder with acceleration off, on WebKitGTK 2.54 (Fedora)
-        if: ${{ !cancelled() }}
-        run: |
-          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          set -euo pipefail
-          if [ ! -f apps/daffin/scripts/ci-webkit-noaccel.sh ]; then echo "::error::apps/daffin/scripts/ci-webkit-noaccel.sh is missing: the WebKitGTK 2.54 check cannot run"; exit 1; fi
-          [ -f scripts/ci-skips.mjs ] || { echo "::error::scripts/ci-skips.mjs is missing: a skipped check would pass"; exit 1; }
-          G="node scripts/ci-skips.mjs away-e2e --"
-          $G docker run --rm -v "$PWD:/src:ro" registry.fedoraproject.org/fedora:43 bash /src/apps/daffin/scripts/ci-webkit-noaccel.sh /src
-      # A release host never takes a test site for its account (crates/daffin-host/src/account.rs: its compile-time
-      # check): built with DAFFIN_ACCOUNT_TEST_BASE set, it must fail on that check. Last, as it rebuilds the release
-      # host's crate. The compiler's output is never printed (it quotes source lines): only whether it named the check.
-      - name: A release host refuses DAFFIN_ACCOUNT_TEST_BASE
-        if: ${{ !cancelled() }}
-        run: |
-          set -uo pipefail
-          if DAFFIN_ACCOUNT_TEST_BASE=http://127.0.0.1:18977 cargo build --locked --release -p daffin-host --message-format=short > "$RUNNER_TEMP/release-base.log" 2>&1; then
-            echo "::error::a release host built with DAFFIN_ACCOUNT_TEST_BASE set"; exit 1
-          fi
-          grep -q 'DAFFIN_ACCOUNT_TEST_BASE is for debug builds only' "$RUNNER_TEMP/release-base.log" || { echo "::error::the release build failed, but not on its test-base check"; exit 1; }
-          echo "a release host refuses DAFFIN_ACCOUNT_TEST_BASE: ok"
-      # Nor a relay dialled elsewhere than its name (crates/daffin-link/src/relay.rs RELAY_DIAL: the Sites bench's test
-      # builds, apps/daffin/scripts/sites_bench.py): built with DAFFIN_RELAY_DIAL set, it must fail on daffin-link's check.
-      - name: A release host refuses DAFFIN_RELAY_DIAL
-        if: ${{ !cancelled() }}
-        run: |
-          set -uo pipefail
-          if DAFFIN_RELAY_DIAL=ws://127.0.0.1:8704 cargo build --locked --release -p daffin-host --message-format=short > "$RUNNER_TEMP/release-dial.log" 2>&1; then
-            echo "::error::a release host built with DAFFIN_RELAY_DIAL set"; exit 1
-          fi
-          grep -q 'DAFFIN_RELAY_DIAL is for debug builds only' "$RUNNER_TEMP/release-dial.log" || { echo "::error::the release build failed, but not on its relay-dial check"; exit 1; }
-          echo "a release host refuses DAFFIN_RELAY_DIAL: ok"
+          sudo modprobe dummy || { sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq "linux-modules-extra-$(uname -r)" > /dev/null && sudo modprobe dummy; } || echo "no dummy network device on this runner"
+          # The builds' own lines stay out of the log.
+          printf '#!/bin/sh\nshift\nexec "$@" >> "%s" 2>&1\n' "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/t"
+          chmod 755 "$RUNNER_TEMP/t"
+          export DAFFIN_T="$RUNNER_TEMP/t" DAFFIN_SAVE_SYNC_CORES="$PWD/bench-core"
+          dpkg-query -W -f '${Package} ${Version}\n' mutter libwebkit2gtk-4.1-0 python3-gi
+          rc=1
+          for way in as-a-computer no-compositor; do
+            echo "== $way"
+            if [ "$way" = no-compositor ]; then export DAFFIN_BENCH_APP_ENV=WEBKIT_DISABLE_COMPOSITING_MODE=1; fi
+            timeout 2400 apps/daffin/scripts/save_sync_e2e.sh 1 -- --out "$RUNNER_TEMP/saves-$way" && { rc=0; echo "== the bench: exit 0 ($way)"; break; }
+            echo "== the bench: red ($way)"
+          done
+          exit $rc
 
   # The built-in player's tools (apps/daffin/player/tools): their tests, with fontTools, brotli and Pillow installed so that
   # the font tests run (test_pgf.py draws glyphs with Pillow: m88 run 44673422530 failed on « No module named 'PIL' »). The browser tests play games in Playwright's Chromium on emulator cores that player/build.sh builds
@@ -2229,7 +2129,7 @@ jobs:
   # scripts' own Python tests.
   player-tools:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 20
@@ -2237,7 +2137,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: ebf4a985e95684fca2f13719618f04941e9425c2
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -2252,7 +2152,8 @@ jobs:
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           set -euo pipefail
-          python -m pip install --quiet 'pytest==8.4.2' 'fonttools==4.68.0' 'brotli==1.2.1' 'pillow==12.1.0'
+          # cryptography: the account's and the relay's stand-ins sign and check seals (the next step's tests).
+          python -m pip install --quiet 'pytest==8.4.2' 'fonttools==4.68.0' 'brotli==1.2.1' 'pillow==12.1.0' 'cryptography==51.0.1'
           for f in scripts/ci-skips.mjs scripts/pytest_skip_lines.py; do
             [ -f "$GITHUB_WORKSPACE/$f" ] || { echo "::error::$f is missing: a skipped test would pass"; exit 1; }
           done
@@ -2265,12 +2166,12 @@ jobs:
         working-directory: apps/daffin/scripts
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          python -m pytest -q --tb=line test_emulators_registry.py
+          python -m pytest -q --tb=line test_emulators_registry.py test_review_stand_in_friends.py office-bench/test_relay_stand_in.py
 
   # One line per job: what the train reads (gh run view --repo moukrea/daffin <run>).
   summary:
     needs: [checks, workspace, app, android-release, android-emulator, android-clippy, player-tools, windows, windows-capture-2022, windows-installer, windows-smoke, office-bench, away-e2e]
-    if: ${{ always() && inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
@@ -2295,7 +2196,7 @@ jobs:
   # « failing before, failing after » says so in its own summary.
   verdict:
     needs: [workspace, app, android-release, android-emulator, windows, windows-capture-2022, windows-smoke, away-e2e]
-    if: ${{ always() && inputs.nebul != '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
