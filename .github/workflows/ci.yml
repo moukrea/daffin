@@ -499,8 +499,9 @@ jobs:
     permissions: {}
     timeout-minutes: 60
     env:
-      # WebKitGTK, GTK, libsoup and libudev, their development files (apps/daffin/scripts/ci-apt.sh: apt_install, apt_key).
-      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev
+      # WebKitGTK, GTK, libsoup and libudev, their development files, and the display the stores' sign-in window's test opens
+      # it on (src/store_sign_in/window.rs) (apps/daffin/scripts/ci-apt.sh: apt_install, apt_key).
+      APT_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libudev-dev xvfb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1325,6 +1326,17 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
         run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --no-fail-fast --message-format=short
+      # A computer's sign-in window for the stores (daffin-0422), opened for real by WebView2 on the runner's desktop over
+      # a page of the test's own: what it shows, what the page may reach, the return's code, its close. Linux's CI runs
+      # the same test under Xvfb with the others; on a person's Windows it stays ignored (it opens windows).
+      - name: "The stores' sign-in window, opened on the real desktop over a page of the test's own"
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        timeout-minutes: 15
+        working-directory: apps/daffin/src-tauri
+        run: |
+          set -o pipefail
+          cargo test --locked --lib --message-format=short -- --ignored --exact --nocapture store_sign_in::window::tests::the_sign_in_window_over_a_page_of_the_tests_own 2>&1 | tee "$RUNNER_TEMP/window.log"
+          grep -q '^test result: ok\. 1 passed' "$RUNNER_TEMP/window.log"
 
   # The runner's real desktop on Windows Server 2022 (build 20348), end to end: the same check as the windows job's, on a
   # Windows where WGC's session has no MinUpdateInterval (documented from 10.0.26100), as the owner's Laptop (22631,
@@ -2222,6 +2234,160 @@ jobs:
           grep -q 'DAFFIN_RELAY_DIAL is for debug builds only' "$RUNNER_TEMP/release-dial.log" || { echo "::error::the release build failed, but not on its relay-dial check"; exit 1; }
           echo "a release host refuses DAFFIN_RELAY_DIAL: ok"
 
+  # What a friend's device sends to join a game, from Android's WebView (daffin-0383; Légal's legal-0282#4 point 4):
+  # apps/daffin/scripts/friend_offer_android.sh, one Android 14 emulator behind the office bench's Freebox, this commit's
+  # debug host, agent and app: the one offer of the page holds no address of the device's networks, has its reflexive one,
+  # and the machine connects with it, its picture decoded and moving. Here because it takes more memory than a test
+  # machine has free. Its log: fixed words, counts, classes of addresses; never an address.
+  # The caches are the other jobs', read only. AOSP's image, as android-emulator's (Google's services die on the runner).
+  friend-offer-android:
+    needs: guard
+    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 75
+    env:
+      DAFFIN_ANDROID_IMAGE: 'system-images;android-34;default;x86_64'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: moukrea/daffin-src
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
+          persist-credentials: false
+      # An older commit, without the trial or with one that was never made for a runner (it takes no image, and its builds
+      # print source lines): said, and nothing more of this job runs.
+      - id: trial
+        name: The trial, in this commit
+        run: |
+          if grep -F 'DAFFIN_ANDROID_IMAGE' apps/daffin/scripts/friend_offer_android.sh > /dev/null 2>&1; then
+            echo there=yes >> "$GITHUB_OUTPUT"
+          else
+            echo "no trial of a friend's offer on Android for this runner in this commit"
+          fi
+      - if: steps.trial.outputs.there == 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-registry-
+      - name: Rust toolchain (this machine's and x86_64 Android's)
+        if: steps.trial.outputs.there == 'yes'
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
+      - name: Dependencies (crates.io's and the nebul crates), then the key forgotten
+        if: steps.trial.outputs.there == 'yes'
+        env:
+          NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
+          nebul_key="$RUNNER_TEMP/nebul_src"
+          # Gone however the step ends: a failed fetch must not leave it to the steps that run anyway (if: always()).
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
+          # One deploy key per repository, and GitHub stops at the first key it knows: nebul-src gets a host name of its own
+          # (git's insteadOf) whose only key is its own (ssh's config).
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+            'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $RUNNER_TEMP/known_hosts" > "$RUNNER_TEMP/ssh_config"
+          export GIT_SSH_COMMAND="ssh -F $RUNNER_TEMP/ssh_config"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
+          cargo fetch --locked
+          (cd apps/daffin/src-tauri && cargo fetch --locked)
+          rm -f "$nebul_key"
+          echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
+      - name: Room on the disk (the runner's .NET and Haskell)
+        if: steps.trial.outputs.there == 'yes'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup && df -h / | tail -1
+      # nft and miniupnpd for the bench's boxes: never started as services on the runner's own network (policy-rc.d
+      # refuses every service start during the install).
+      - name: Network tools for the bench
+        if: steps.trial.outputs.there == 'yes'
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
+          sudo chmod 755 /usr/sbin/policy-rc.d
+          # The faster of Ubuntu's two hosts here, retried, archive.ubuntu.com on a failure (apps/daffin/scripts/ci-apt.sh);
+          # under 1 MB of packages: no cache. An older commit: plain apt-get.
+          if [ -f apps/daffin/scripts/ci-apt.sh ]; then . apps/daffin/scripts/ci-apt.sh; else apt_pick() { :; }; apt_try() { sudo DEBIAN_FRONTEND=noninteractive apt-get "$@"; }; fi
+          apt_pick
+          apt_try update -q
+          apt_try install -y -q --no-install-recommends nftables miniupnpd-nftables
+          sudo rm -f /usr/sbin/policy-rc.d
+          if systemctl is-active --quiet miniupnpd; then sudo systemctl stop miniupnpd; fi
+      # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor; the bench runs unprivileged inside one.
+      - name: User namespaces
+        if: steps.trial.outputs.there == 'yes'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: KVM for the emulator
+        if: steps.trial.outputs.there == 'yes'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - id: tauri-cli
+        if: steps.trial.outputs.there == 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-${{ env.TAURI_CLI_VERSION }}-${{ env.RUSTUP_TOOLCHAIN }}
+      - name: Tauri's CLI
+        if: steps.trial.outputs.there == 'yes' && steps.tauri-cli.outputs.cache-hit != 'true'
+        run: CARGO_NET_OFFLINE=false cargo install --locked tauri-cli --version "$TAURI_CLI_VERSION"
+      # Android's packages as android-emulator keeps them (its unit tests' too): restored, never saved here.
+      - if: steps.trial.outputs.there == 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-unit-${{ hashFiles('apps/daffin/src-tauri/gen/android/**/*.gradle.kts', 'apps/daffin/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-unit-
+            gradle-
+      - if: steps.trial.outputs.there == 'yes'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-34/default/x86_64
+          key: android-system-image-34-default-x86_64
+      # The page's evaluation takes Node's own WebSocket (22.4 or later).
+      - if: steps.trial.outputs.there == 'yes'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # The tools' own output in a file, its end shown when they fail; `yes` ends on a broken pipe when sdkmanager stops
+      # reading: not a failure. Neither the emulator nor the image is pinned: which ones ran is said.
+      - name: The NDK, the emulator and its image (Android 14, x86_64)
+        if: steps.trial.outputs.there == 'yes'
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_SDK_ROOT"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          { yes || true; } | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" emulator platform-tools "platforms;android-34" "$DAFFIN_ANDROID_IMAGE" > "$RUNNER_TEMP/sdkmanager.log" 2>&1 ||
+            { tail -30 "$RUNNER_TEMP/sdkmanager.log"; echo "::error::sdkmanager failed"; exit 1; }
+          version=$("$sdk/emulator/emulator" -version 2>&1 || true)
+          image=$(grep -m1 '^Pkg.Revision=' "$sdk/${DAFFIN_ANDROID_IMAGE//;//}/source.properties" || true)
+          echo "emulator: $(printf '%s\n' "$version" | grep -m1 -oE 'version [0-9.]+ \(build_id [0-9]+\)' || echo '?'), system image revision ${image#Pkg.Revision=}"
+      # The builds first, then the emulator, never both at once (adb was lost on this runner when they overlapped, 17 Nov
+      # 2026). 4 GB for the guest, as android-emulator's. Its last line is the report; on a failure, before it, the last
+      # lines of the run's logs, cleaned.
+      - name: The offer a friend's device sends, from Android's WebView
+        if: steps.trial.outputs.there == 'yes'
+        run: |
+          exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_HOME="$ANDROID_SDK_ROOT" NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          # A check that skipped itself fails the step unless scripts/ci-plan.mjs allows it (scripts/ci-skips.mjs).
+          [ -f scripts/ci-skips.mjs ] || { echo "::error::scripts/ci-skips.mjs is missing: a skipped check would pass"; exit 1; }
+          G="node scripts/ci-skips.mjs friend-offer-android --"
+          $G bash apps/daffin/scripts/friend_offer_android.sh --memory 4096
+
   # The built-in player's tools (apps/daffin/player/tools): their tests, with fontTools, brotli and Pillow installed so that
   # the font tests run (test_pgf.py draws glyphs with Pillow: m88 run 44673422530 failed on « No module named 'PIL' »). The browser tests play games in Playwright's Chromium on emulator cores that player/build.sh builds
   # (Emscripten), which this job does not build: each of their skips is said and counted (scripts/pytest_skip_lines.py,
@@ -2252,7 +2418,8 @@ jobs:
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           set -euo pipefail
-          python -m pip install --quiet 'pytest==8.4.2' 'fonttools==4.68.0' 'brotli==1.2.1' 'pillow==12.1.0'
+          # cryptography: the account's and the relay's stand-ins sign and check seals (the next step's tests).
+          python -m pip install --quiet 'pytest==8.4.2' 'fonttools==4.68.0' 'brotli==1.2.1' 'pillow==12.1.0' 'cryptography==51.0.1'
           for f in scripts/ci-skips.mjs scripts/pytest_skip_lines.py; do
             [ -f "$GITHUB_WORKSPACE/$f" ] || { echo "::error::$f is missing: a skipped test would pass"; exit 1; }
           done
@@ -2265,11 +2432,11 @@ jobs:
         working-directory: apps/daffin/scripts
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
-          python -m pytest -q --tb=line test_emulators_registry.py
+          python -m pytest -q --tb=line test_emulators_registry.py test_review_stand_in_friends.py office-bench/test_relay_stand_in.py
 
   # One line per job: what the train reads (gh run view --repo moukrea/daffin <run>).
   summary:
-    needs: [checks, workspace, app, android-release, android-emulator, android-clippy, player-tools, windows, windows-capture-2022, windows-installer, windows-smoke, office-bench, away-e2e]
+    needs: [checks, workspace, app, android-release, android-emulator, android-clippy, player-tools, windows, windows-capture-2022, windows-installer, windows-smoke, office-bench, away-e2e, friend-offer-android]
     if: ${{ always() && inputs.away == '' && inputs.nebul == '' }}
     runs-on: ubuntu-24.04
     permissions: {}

@@ -1,15 +1,94 @@
 # Security model — unaudited preview
 
 daffin's host runs in the user's session on a computer: it reads what game launchers and stores leave on disk and
-starts games. A device paired with the host can do what the daffin app does there: browse the library, start a game,
-stream it. Pair only your own devices.
+starts games. A device paired with the host can do there almost all that the daffin app does on that computer: browse
+the library, install, start and stream games, change the settings, the command that starts an emulator included. While
+it streams a PC game, it has the computer's keyboard and mouse too. Treat it as someone sitting at that computer.
+Pair only your own devices. A friend invited to a game is not a paired device and can do far less (« A friend in a
+game », below).
 
 ## What is protected
 
-Devices reach a host on the local network only. A device pairs with a code the host shows: a long code, or a short
-10-digit one checked with the CPace protocol, so that whoever overhears an attempt cannot test guesses offline. A code
-lasts ten minutes and works once. The link between a paired device and the host is encrypted and authenticated by a
-random 256-bit secret per device, with ephemeral ECDH and AES-GCM. The host can revoke a device at any time.
+A device pairs with a code the host shows: a long code, or a short 10-digit one checked with the CPace protocol, so
+that whoever overhears an attempt cannot test guesses offline. A code lasts ten minutes and works once, on the
+computer's local network. One exception: a paired device can ask the host for a code for one more device, and that long
+code also works from another network, for a device signed in to the same nebul. account. The host can revoke a device at
+any time, which closes its connections at once.
+
+The link between a paired device and the host is encrypted and authenticated by a random 256-bit secret per device,
+with ephemeral ECDH and AES-GCM, at home and away. At home, a device reaches the host on TCP port 47630, which is open
+only while a device is paired or a code waits. The picture and the sound of a streamed game go from the computer to the
+device over an encrypted connection of their own (WebRTC), whose certificate the device checks over that link.
+
+## Playing away from home
+
+« Jouer hors de chez moi » (play away from home, in Réglages › Appareils) lets paired devices reach the computer from
+another network. It is on unless the person turns it off, and does nothing until the computer is signed in to a nebul.
+account that has its place in daffin's early access and has agreed to the measurement of usage: before that, no relay
+is reached and no port is asked for. Turned off, the computer leaves the relay, closes these connections and gives the
+router's ports back.
+
+- **Who gets in.** Paired devices only, with the same secret as at home. The device finds the computer through the
+  nebul. account, so it is signed in to the same one.
+- **What the relay sees.** nebul.'s relay puts the two in contact and does nothing else: no game, picture, sound or file
+  goes through it. The messages it passes are encrypted by the link above, and it learns neither the pairing codes nor
+  the devices' secrets. It does see which access key connects, whether it is a computer's or a device's, the IP address,
+  and the start and end of each connection; this log is kept for one year, as French law asks
+  (https://daffin.one/privacy). nebul.'s account server keeps the name of each computer reached this way and where to
+  find it on the relay.
+- **The direct link.** Everything else goes from one to the other directly, encrypted, and each sees the other's public
+  IP address. When no direct path exists, nothing is played: no server carries the game in its place. While it
+  connects, the device asks Cloudflare's STUN server (stun.cloudflare.com) for its own public address; the request
+  carries no name, no account and no content.
+- **The router's ports.** The computer may ask the router (UPnP, NAT-PMP or PCP) to open UDP ports to it: 3478, 3479 and
+  19309 for the link, 19302 to 19308 for a game's stream. Each is asked for one hour at a time. A device that comes in
+  there has been put in contact by the relay first, and proves its secret again on the link.
+
+## A friend in a game
+
+From the device where they stream a game, a person can invite one friend, a profile of another nebul. account that
+accepted their link, to join it. It needs « Jouer hors de chez moi ». `friend_play = false` in `host.toml` turns it off
+on a computer, invitations received included.
+
+- **Not a pairing.** The friend's device is not added to the paired devices, and no secret of it is kept. The
+  invitation is for that friend alone, works once and lasts ten minutes. The relay passes it sealed for the friend's own
+  computer, and the friend's device proves whose it is before it is shown anything.
+- **What the friend sees and hears.** The computer's whole screen and all its sound, notifications and calls included,
+  not the game alone. The app says so before each invitation, and a banner on the computer's screen says that a friend
+  sees it. Where that banner cannot show, no friend comes in. On Windows, a game in exclusive full screen covers it.
+- **What the friend can do.** Play with one controller, without its Guide button, write, and talk. The host refuses
+  their device everything else: the library, the files, the settings, starting a game, the keyboard and the mouse. What
+  a controller can do in the game, they can do, its purchases and its chat included.
+- **For how long.** As long as that game is streamed. It ends when the person disconnects the friend, stops the stream,
+  or removes or blocks the friend, and when a child profile joins the game. If the person's own device loses its
+  connection, the friend's controller stops counting at once, and the stream ends about ten seconds later unless that
+  device is back.
+- **Messages and voice.** They pass through the computer that invites, encrypted between it and each of the two devices.
+  It hands them on and neither keeps nor logs them; the messages are forgotten when the game ends. nebul.'s servers can
+  neither read nor hear them. A microphone is off until its owner turns it on.
+- **Addresses.** The picture and the sound go directly: the computer and the friend's device each see the other's public
+  IP address, and daffin keeps it on neither side.
+- **Being invited.** Only a profile that shares its activity with its friends, under the text that says so, can be
+  invited. A friend who invites it then learns whether one of its computers is on and can receive the invitation. A
+  child profile neither invites nor is invited, and no friend is invited while one plays in the game.
+
+## The accounts kept on the computer
+
+A person can connect the computer to their accounts at Microsoft, PlayStation, Epic Games and GOG, for daffin to know
+which games they own. They sign in on the service's own page: daffin never has the password. It is given a code by that
+page, or by the person, exchanges it at once and does not keep it.
+
+- **What is kept.** The token that renews the connection, the games' identifiers and the dates; no name and no e-mail
+  address. It stays on that computer, in daffin's own folder, in files that only that user of the system can open. They
+  are not encrypted: a program that runs as that user, or an administrator, can read them. The secrets of the paired
+  devices and the computer's own nebul. account are kept in the same way.
+- **Who can use it.** No token is sent to nebul.'s servers, to a paired device or to a friend. Only the holder's profile
+  of the nebul. account connects or disconnects these accounts; the other profiles of the computer see the games marked
+  as owned.
+- **What daffin does with it.** It reads the list of games, once a day. It buys nothing and changes nothing there.
+- **When it goes.** « Se déconnecter » (sign out) erases the file at once, and so does the computer leaving its nebul.
+  account. For Epic Games and GOG, daffin has a connection of its own only where Heroic Games Launcher has none, and
+  erases it when it finds Heroic signed in there.
 
 ## The Android app and its updates
 
@@ -27,6 +106,9 @@ The app updates itself only from this repository. It reads `config.json` on this
 of the release that file names from this repository's releases, keeps it only if its SHA-256 is the one listed in that
 release's `SHA256SUMS`, and checks that it is daffin, newer than the installed app and signed by the same key. Android
 then asks the person to confirm; nothing is installed without their tap.
+
+On every system, the app looks for a new version by itself, unless « Rechercher automatiquement » (look automatically,
+in Réglages › Mises à jour) is off. Each look gives GitHub, which hosts this repository, the device's IP address.
 
 ## The Linux packages and their updates
 
