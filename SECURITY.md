@@ -117,9 +117,12 @@ listed in the release's `SHA256SUMS`.
 
 The desktop app updates itself only from this repository, and only when it was installed from one of these packages.
 It reads `config.json` on this repository's page, downloads the package of the release that file names from this
-repository's releases, and keeps it only if its SHA-256 is the one listed in that release's `SHA256SUMS`. It then hands
-the package to the system's package manager through `pkexec`. The system asks for an administrator's password, and
-nothing is installed without it. Unlike on Android, no signature ties an update to daffin's key. An update is trusted
+repository's releases, and keeps it only if its SHA-256 is the one listed in that release's `SHA256SUMS`. It then runs
+the installed `/usr/bin/daffin-host` as root through `pkexec`. The system asks for an administrator's password, and
+nothing is installed without it. That program copies the package where only root can write, checks the SHA-256 of its
+copy, and hands the copy to the system's package manager. Up to daffin 0.12.0, the package manager was given the
+downloaded file itself, in the user's cache: another program of the same user could have replaced it between the check
+and the installation. Unlike on Android, no signature ties an update to daffin's key. An update is trusted
 because it comes over HTTPS from this repository's releases.
 
 ## The Windows installer and its updates
