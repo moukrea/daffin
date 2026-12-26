@@ -1759,9 +1759,11 @@ jobs:
   # button, else its command) and the host's Run entry; host.info on its pipe and the fixtures in its scan; the agent's
   # encoders measured (Media Foundation's software transform, then Cisco's OpenH264); a Windows.Graphics.Capture open
   # tried; an update to the next patch (a version without a build number, as from the bridge to the first version:
-  # daffin-0340), then one to the patch after it, rolled back; then all closed, uninstalled with no Run entry left, and the
-  # fixtures removed. Then the end to end: the published installer's host, and a device on this runner that pairs at the
-  # runner's own address, streams a stand-in game and decodes it (ci-windows-smoke.sh e2e).
+  # daffin-0340), then one to the patch after it, rolled back; the machine's own update (daffin-0118): nothing during a
+  # game streamed to a device, then by itself, cut half way; done with the app open, and rolled back with the app opened
+  # in the middle of it; then all closed, uninstalled with no Run entry left, and the fixtures removed. Then the end to
+  # end: the published installer's host, and a device on this runner that pairs at the runner's own address, streams a
+  # stand-in game and decodes it (ci-windows-smoke.sh e2e).
   windows-smoke:
     needs: guard
     if: ${{ inputs.away == '' }}
@@ -1869,7 +1871,7 @@ jobs:
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           bash apps/daffin/scripts/ci-windows-smoke.sh builds
       # One step: GitHub Actions ends a step's leftover processes, and the app and the host must outlive each check.
-      - name: "The checks: fixtures, -901 installed and read, « Partager », the host's pipe and scan, the encoders, WGC (tried), the update and its rollback"
+      - name: "The checks: fixtures, -901 installed and read, « Partager », the host's pipe and scan, the encoders, WGC (tried), the update and its rollback, the machine's own update"
         timeout-minutes: 75
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT

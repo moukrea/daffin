@@ -108,7 +108,8 @@ release's `SHA256SUMS`, and checks that it is daffin, newer than the installed a
 then asks the person to confirm; nothing is installed without their tap.
 
 On every system, the app looks for a new version by itself, unless « Rechercher automatiquement » (look automatically,
-in Réglages › Mises à jour) is off. Each look gives GitHub, which hosts this repository, the device's IP address.
+in Réglages › Mises à jour) is off. Each look gives GitHub, which hosts this repository, the device's IP address and the
+name of the app's updater (Android's or a computer's).
 
 ## The Linux packages and their updates
 
@@ -140,6 +141,31 @@ repository's releases, and keeps it only if its SHA-256 is the one listed in tha
 it for the current user, with no window. If the computer shares its games and its new host does not answer, the
 previous version is put back. No signature ties an update to daffin, and nothing asks the person to confirm it after
 they chose to install it. An update is trusted because it comes over HTTPS from this repository's releases.
+From daffin 0.13.0, a computer that shares its games also does this by itself (next section).
+
+## A machine that shares its games updates itself
+
+From daffin 0.13.0, a machine that shares its games (daffin's own service, `daffin-host`) also looks for a new version by
+itself, when it starts and then every 15 minutes, in the same `config.json`. It installs the release that file names once
+nothing is under way on the machine: no game played or streamed, no copy of a save or of a game, no installation, no
+pairing code on a screen, no sign-in, and nobody at its own daffin window in the last five minutes. Nobody is asked first. « Mises à jour automatiques de la machine » (Réglages ›
+Machine, from the machine or any device paired with it; `daffin-host auto-update off` in a terminal) turns the installation
+off: the machine then says that a version is there, and waits for someone to press. Each look gives GitHub the machine's IP
+address and the number of its daffin version.
+
+- **On Linux**, it takes the release's `daffin-desktop-v<version>-x86_64-host.zip`, keeps it only if its SHA-256 is the one
+  listed in that release's `SHA256SUMS`, and puts the programs in the user's own folder, `~/.local/lib/daffin/versions`. No
+  administrator's right is asked for nor used, and the installed package stays as it was: the app itself still updates as
+  above, with the password.
+- **On Windows**, it takes the installer, checks it as the app does, reads its SHA-256 once more right before it runs it,
+  and runs it for the current user, with no window. The app comes with it: its window, if it was open, closes and opens
+  again once the update is over.
+
+The new version must then answer as the one before it did (the same machine, the same paired devices, the same account, its
+library open). If it does not, the previous version comes back with its data, and the machine does not try that release
+again. As for the app on these systems, no signature ties an update to daffin: it is trusted because it comes over HTTPS
+from this repository's releases, so whoever could publish a release here could change these machines. A development build,
+or a service set up by hand, never updates itself.
 
 ## Virtual pads on a Windows computer (HIDMaestro, optional)
 
