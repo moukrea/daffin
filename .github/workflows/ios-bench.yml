@@ -1,0 +1,71 @@
+name: iOS bench
+# daffin's app in an iPhone simulator, built from one commit of daffin's private source (moukrea/daffin-src), unsigned and
+# with no Apple account (daffin-0120, daffin-0317). The bench is jaunt's (apple-bench.yml, which every nebul. product may
+# call): on one of GitHub's macOS runners it builds the app and a test machine by the commands below, opens the app,
+# types the machine's pairing code, presses the button and looks for « En ligne » and the machine's name. daffin's own part
+# lets those two show only once the app played the machine's game in streaming and its picture answered a press
+# (daffin-src's apps/daffin/scripts/apple_bench_machine.py and apple_bench_page.js).
+# Started by hand only: no other workflow names it, no train waits for it.
+#   gh workflow run ios-bench.yml --repo moukrea/daffin -f sha=<commit>
+# `attempt` is the bench's own: it starts this workflow once more when no macOS runner took the job within 30 minutes.
+# This repository is public, and so are a run's logs and its one artifact (the screenshots and the texts of the run, kept
+# one day): the builds let out their messages only, never a line of source (apps/daffin/scripts/apple-bench.sh), and the
+# bench takes the pairing code, used once by a machine thrown away with the runner, out of the texts.
+# scripts/check-public.mjs (daffin-src) holds this file line by line (BENCH_LINES): the bench at the commit that was read,
+# its inputs, its three keys by name, nothing else. It lives in daffin-src and is published from there, as ci.yml.
+run-name: iOS bench ${{ inputs.sha }} (attempt ${{ inputs.attempt }})
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'daffin-src commit to build (40 lowercase hexadecimal characters)'
+        required: true
+        type: string
+      attempt:
+        description: '1 when started by hand; 2 when the bench starts it again, no macOS runner having taken the first'
+        type: choice
+        options: ['1', '2']
+        default: '1'
+permissions: {}
+# Nothing restored from the caches ci.yml keeps, nothing saved.
+cache-mode: none
+# A second attempt, or a new start for the same commit, takes the older one's place.
+concurrency:
+  group: ios-bench-${{ inputs.sha }}
+  cancel-in-progress: true
+jobs:
+  bench:
+    uses: moukrea/jaunt/.github/workflows/apple-bench.yml@d9642187c3ea0b959ae60a097612c33cff029239
+    # What the bench needs to read its run's jobs and to start the second attempt.
+    permissions:
+      contents: read
+      actions: write
+    with:
+      product: daffin
+      repository: moukrea/daffin-src
+      sha: ${{ inputs.sha }}
+      attempt: ${{ inputs.attempt }}
+      bench-repository: moukrea/jaunt-src
+      bench-sha: 40232305589b3904eafec8f13a4dcd3c584ee13e
+      bundle-id: one.daffin.app
+      ios-build: bash apps/daffin/scripts/apple-bench.sh ios-app
+      ios-app: apps/daffin/src-tauri/gen/apple/build/arm64-sim/daffin.app
+      machine: python3 apps/daffin/scripts/apple_bench_machine.py
+      machine-build: bash apps/daffin/scripts/apple-bench.sh machine
+      # The app's own words (tests/ios-bench.test.mjs holds them to its pages).
+      pair-field: Code de jumelage
+      pair-button: Jumeler avec ce code
+      connected-text: En ligne
+      progress-texts: Jumelage…
+      devices: iphone
+      notification: 'no'
+      mac: none
+      # ci.yml's tools.
+      rust-toolchain: '1.91.1'
+      tauri-cli: 2.12.1
+      python-version: '3.13'
+      node-version: 24.11.0
+    secrets:
+      PRODUCT_SOURCE_KEY: ${{ secrets.DAFFIN_SRC_READ_KEY }}
+      BENCH_SOURCE_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
+      NEBUL_SRC_READ_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
