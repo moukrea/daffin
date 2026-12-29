@@ -1,7 +1,7 @@
 name: iOS bench
 # daffin's app in an iPhone simulator, built from one commit of daffin's private source (moukrea/daffin-src), unsigned and
 # with no Apple account (daffin-0120, daffin-0317). The bench is jaunt's (apple-bench.yml, which every nebul. product may
-# call): on one of GitHub's macOS runners it builds the app and a test machine by the commands below, opens the app,
+# call), its steps those of nebul-src's apple-bench/ at the commit daffin's Cargo.lock pins: on one of GitHub's macOS runners it builds the app and a test machine by the commands below, opens the app,
 # types the machine's pairing code, presses the button and looks for « En ligne » and the machine's name. daffin's own part
 # lets those two show only once the app played the machine's game in streaming and its picture answered a press
 # (daffin-src's apps/daffin/scripts/apple_bench_machine.py and apple_bench_page.js).
@@ -12,7 +12,7 @@ name: iOS bench
 # one day): the builds let out their messages only, never a line of source (apps/daffin/scripts/apple-bench.sh), and the
 # bench takes the pairing code, used once by a machine thrown away with the runner, out of the texts.
 # scripts/check-public.mjs (daffin-src) holds this file line by line (BENCH_LINES): the bench at the commit that was read,
-# its inputs, its three keys by name, nothing else. It lives in daffin-src and is published from there, as ci.yml.
+# its inputs, its two keys by name, nothing else. It lives in daffin-src and is published from there, as ci.yml.
 run-name: iOS bench ${{ inputs.sha }} (attempt ${{ inputs.attempt }})
 on:
   workflow_dispatch:
@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   bench:
-    uses: moukrea/jaunt/.github/workflows/apple-bench.yml@d9642187c3ea0b959ae60a097612c33cff029239
+    uses: moukrea/jaunt/.github/workflows/apple-bench.yml@3f01d2601a68d61ea3890a0f488a6196670d3624
     # What the bench needs to read its run's jobs and to start the second attempt.
     permissions:
       contents: read
@@ -45,8 +45,6 @@ jobs:
       repository: moukrea/daffin-src
       sha: ${{ inputs.sha }}
       attempt: ${{ inputs.attempt }}
-      bench-repository: moukrea/jaunt-src
-      bench-sha: 40232305589b3904eafec8f13a4dcd3c584ee13e
       bundle-id: one.daffin.app
       ios-build: bash apps/daffin/scripts/apple-bench.sh ios-app
       ios-app: apps/daffin/src-tauri/gen/apple/build/arm64-sim/daffin.app
@@ -67,5 +65,4 @@ jobs:
       node-version: 24.11.0
     secrets:
       PRODUCT_SOURCE_KEY: ${{ secrets.DAFFIN_SRC_READ_KEY }}
-      BENCH_SOURCE_KEY: ${{ secrets.JAUNT_SRC_READ_KEY }}
       NEBUL_SRC_READ_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
