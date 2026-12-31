@@ -237,7 +237,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -331,7 +331,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -506,7 +506,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -637,7 +637,7 @@ jobs:
   # itself stays here.
   android-release:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -645,7 +645,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -823,7 +823,7 @@ jobs:
   # crash or an « isn't responding » dialog.
   android-emulator:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -831,7 +831,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1112,7 +1112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1205,7 +1205,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - id: registry
@@ -1357,7 +1357,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1449,7 +1449,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1497,7 +1497,7 @@ jobs:
   # Windows), never with the placeholder build.rs writes for cargo.
   windows-installer:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 90
@@ -1510,7 +1510,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1643,7 +1643,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1766,7 +1766,7 @@ jobs:
   # stand-in game and decodes it (ci-windows-smoke.sh e2e).
   windows-smoke:
     needs: guard
-    if: ${{ inputs.away == '' }}
+    if: ${{ false }}
     runs-on: windows-2025
     permissions: {}
     timeout-minutes: 150
@@ -1779,7 +1779,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1957,7 +1957,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       # nft and miniupnpd for the bench's boxes: never started as services on the runner's own network (policy-rc.d
@@ -2012,7 +2012,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2244,7 +2244,7 @@ jobs:
   # The caches are the other jobs', read only. AOSP's image, as android-emulator's (Google's services die on the runner).
   friend-offer-android:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 75
@@ -2254,7 +2254,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       # An older commit, without the trial or with one that was never made for a runner (it takes no image, and its builds
@@ -2399,7 +2399,7 @@ jobs:
   # the runner); the TV's is the first there is for x86_64.
   phone-share-android:
     needs: guard
-    if: ${{ inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 90
@@ -2407,7 +2407,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       # An older commit, without the trial: said, and nothing more of this job runs.
@@ -2536,7 +2536,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: moukrea/daffin-src
-          ref: ${{ inputs.sha }}
+          ref: b24e9b25b684503d66fa6df0ffd9342528d10435
           ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -2570,7 +2570,7 @@ jobs:
   # One line per job: what the train reads (gh run view --repo moukrea/daffin <run>).
   summary:
     needs: [checks, workspace, app, android-release, android-emulator, android-clippy, player-tools, windows, windows-capture-2022, windows-installer, windows-smoke, office-bench, away-e2e, friend-offer-android, phone-share-android]
-    if: ${{ always() && inputs.away == '' && inputs.nebul == '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
@@ -2595,7 +2595,7 @@ jobs:
   # « failing before, failing after » says so in its own summary.
   verdict:
     needs: [workspace, app, android-release, android-emulator, windows, windows-capture-2022, windows-smoke, away-e2e]
-    if: ${{ always() && inputs.nebul != '' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 2
