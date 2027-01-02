@@ -1188,12 +1188,55 @@ jobs:
           exit "$rc"
 
   # Windows (MSVC): the host's workspace and the app's crate, clippy and tests, and the host and the stream agent built as
-  # they ship (kept nowhere: no artifact). Every step runs even after one fails, so that one run says all that breaks.
+  # they ship (kept nowhere: no artifact). Three parts on three runners, none of which needs another's result (one after
+  # the other they took 73 minutes, run 53104610788): windows_tests, windows_desktop, windows_app. This job is their
+  # verdict, red unless each one succeeded (a skipped or cancelled one too), and says what failed in them: `summary`,
+  # `verdict` and whoever reads a run ask for `windows` alone.
+  # The parts' names have an underscore and stand right below it: a reader that takes this file job by job ([a-z0-9-]+, a
+  # trial reduced to some jobs) keeps or drops them with `windows`. scripts/ci-skips.test.mjs holds that.
   windows:
+    needs: [windows_tests, windows_desktop, windows_app]
+    if: ${{ always() && inputs.away == '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: "The workspace's tests: green"
+        if: ${{ !cancelled() }}
+        env:
+          RESULT: ${{ needs.windows_tests.result }}
+          FAILED: ${{ needs.windows_tests.outputs.failed }}
+        run: |
+          echo "windows_tests: $RESULT (its log: the job windows_tests of this run)"
+          [ -z "$FAILED" ] || sed 's/^/FAILED /' <<< "$FAILED"
+          [ "$RESULT" = success ]
+      - name: "The workspace's clippy, the released programs on the real desktop: green"
+        if: ${{ !cancelled() }}
+        env:
+          RESULT: ${{ needs.windows_desktop.result }}
+          FAILED: ${{ needs.windows_desktop.outputs.failed }}
+        run: |
+          echo "windows_desktop: $RESULT (its log: the job windows_desktop of this run)"
+          [ -z "$FAILED" ] || sed 's/^/FAILED /' <<< "$FAILED"
+          [ "$RESULT" = success ]
+      - name: "The app's crate: green"
+        if: ${{ !cancelled() }}
+        env:
+          RESULT: ${{ needs.windows_app.result }}
+          FAILED: ${{ needs.windows_app.outputs.failed }}
+        run: |
+          echo "windows_app: $RESULT (its log: the job windows_app of this run)"
+          [ -z "$FAILED" ] || sed 's/^/FAILED /' <<< "$FAILED"
+          [ "$RESULT" = success ]
+  # The workspace's tests, the longest part: about ten minutes of build, sixteen of tests.
+  # Every step runs even after one fails, so that one run says all that breaks.
+  windows_tests:
     needs: guard
     if: ${{ inputs.away == '' }}
     runs-on: windows-2025
     permissions: {}
+    outputs:
+      failed: ${{ steps.failed.outputs.failed }}
     timeout-minutes: 90
     defaults:
       run:
@@ -1274,18 +1317,107 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
           key: windows-cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
-      # A pass on a candidate: clippy's warnings said, not denied; the tests through nebul-pass.sh (NEBUL_RETRY), which runs
-      # those failing on the candidate once more on the base, by name.
-      - name: "Clippy: the workspace (every target and feature, warnings denied)"
+      # A pass on a candidate: the tests through nebul-pass.sh (NEBUL_RETRY), which runs those failing on the candidate once
+      # more on the base, by name.
+      - id: tests
+        name: "Tests: the workspace"
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --workspace --no-fail-fast --message-format=short 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      # What the job windows repeats: Rust's own list of the tests that failed, and the steps that did.
+      - id: failed
+        name: What failed, for the job windows
+        if: failure()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          touch "$RUNNER_TEMP/tests.log"
+          {
+            echo 'failed<<FAILED_END'
+            tr -d '\r' < "$RUNNER_TEMP/tests.log" | awk '/^failures:$/ { list = 1; next } list && /^    [^ ]+$/ { print $1; next } { list = 0 }' | LC_ALL=C sort -u
+            jq -r --arg job "$GITHUB_JOB" 'to_entries[] | select(.value.outcome == "failure") | "\($job)/\(.key)"' <<< "$STEPS" | tr -d '\r'
+            echo FAILED_END
+          } >> "$GITHUB_OUTPUT"
+  # The workspace's clippy, then the host and the stream agent as released, on the runner's real desktop. Nothing else
+  # runs beside the timed capture.
+  windows_desktop:
+    needs: guard
+    if: ${{ inputs.away == '' }}
+    runs-on: windows-2025
+    permissions: {}
+    outputs:
+      failed: ${{ steps.failed.outputs.failed }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # As windows_tests' first steps, where each is explained, without the cache written.
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: moukrea/daffin-src
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: windows-cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
+          restore-keys: windows-cargo-registry-
+      - name: Rust toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
+      - id: deps
+        name: Dependencies (crates.io's and the nebul crates), then the key forgotten
+        env:
+          NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
+        run: |
+          set -euo pipefail
+          [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
+          tmp=$(cygpath -u "$RUNNER_TEMP")
+          nebul_key="$tmp/nebul_src"
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+            'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
+          export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
+          cargo fetch --locked
+          (cd apps/daffin/src-tauri && cargo fetch --locked)
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$tmp/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+            echo "NEBUL_RETRY=$tmp/nebul-pass.sh" >> "$GITHUB_ENV"
+          fi
+          rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
+          echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
+      # A pass on a candidate: clippy's warnings said, not denied.
+      - id: clippy
+        name: "Clippy: the workspace (every target and feature, warnings denied)"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:
           NEBUL: ${{ inputs.nebul }}
         run: |
           if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
           cargo clippy --locked --workspace --all-features --all-targets --message-format=short -- "${deny[@]}"
-      - name: "Tests: the workspace"
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --workspace --no-fail-fast --message-format=short
       - id: release
         name: The host and the stream agent, as released
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
@@ -1293,10 +1425,12 @@ jobs:
       # The runner's real desktop, end to end (ci-windows-smoke.sh `capture`): this build's host and agent, their own
       # capture (WGC, else DXGI), a moving window streamed to a device that decodes it. Windows Server 2025 here (build
       # 26100: WGC's MinUpdateInterval exists); windows-capture-2022 below runs it on 20348, where it does not.
-      - name: The capture's device (stream_probe)
+      - id: device
+        name: The capture's device (stream_probe)
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         run: cargo build --locked --release --message-format=short -p daffin-stream-agent --features probe --example stream_probe
-      - name: "The real desktop, end to end: this host's capture of a moving window, decoded by a device"
+      - id: capture
+        name: "The real desktop, end to end: this host's capture of a moving window, decoded by a device"
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         timeout-minutes: 15
         run: |
@@ -1307,14 +1441,103 @@ jobs:
       # agent on the runner's real desktop, a test window in front as the stream's game, the device's pad states sent
       # over its link, and the keys Windows gave the window (SendInput, by scan code) checked against those
       # crates/daffin-host/src/pad_keys.rs promises, in order, each let go. A test window on a CI runner, not a game.
-      - name: "Pads as keys on the real desktop: a device's pad presses, the keys a window in front receives"
+      - id: padkeys
+        name: "Pads as keys on the real desktop: a device's pad presses, the keys a window in front receives"
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           if ! grep -q '^  padkeys)' apps/daffin/scripts/ci-windows-smoke.sh; then echo "no pads-as-keys check in this commit"; exit 0; fi
           bash apps/daffin/scripts/ci-windows-smoke.sh padkeys target/release target/release/examples/stream_probe.exe
-      - name: "Clippy: the app's crate (every target, warnings denied)"
+      # What the job windows repeats: Rust's own list of the tests that failed, and the steps that did.
+      - id: failed
+        name: What failed, for the job windows
+        if: failure()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          touch "$RUNNER_TEMP/tests.log"
+          {
+            echo 'failed<<FAILED_END'
+            tr -d '\r' < "$RUNNER_TEMP/tests.log" | awk '/^failures:$/ { list = 1; next } list && /^    [^ ]+$/ { print $1; next } { list = 0 }' | LC_ALL=C sort -u
+            jq -r --arg job "$GITHUB_JOB" 'to_entries[] | select(.value.outcome == "failure") | "\($job)/\(.key)"' <<< "$STEPS" | tr -d '\r'
+            echo FAILED_END
+          } >> "$GITHUB_OUTPUT"
+  # The app's crate: clippy, tests, and the stores' sign-in window.
+  windows_app:
+    needs: guard
+    if: ${{ inputs.away == '' }}
+    runs-on: windows-2025
+    permissions: {}
+    outputs:
+      failed: ${{ steps.failed.outputs.failed }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # As windows_tests' first steps, where each is explained, without the cache written.
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: moukrea/daffin-src
+          ref: ${{ inputs.sha }}
+          ssh-key: ${{ secrets.DAFFIN_SRC_READ_KEY }}
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: windows-cargo-registry-${{ hashFiles('Cargo.lock', 'apps/daffin/src-tauri/Cargo.lock') }}
+          restore-keys: windows-cargo-registry-
+      - name: Rust toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - id: nebul-python
+        if: ${{ inputs.nebul != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          update-environment: false
+      - id: deps
+        name: Dependencies (crates.io's and the nebul crates), then the key forgotten
+        env:
+          NEBUL_KEY: ${{ secrets.NEBUL_SRC_READ_KEY }}
+          NEBUL: ${{ inputs.nebul }}
+          NEBUL_PY: ${{ steps.nebul-python.outputs.python-path }}
+          NEBUL_PASS: ${{ needs.guard.outputs.nebul-pass }}
+        run: |
+          set -euo pipefail
+          [ -n "$NEBUL_KEY" ] || { echo "::error::The NEBUL_SRC_READ_KEY secret is missing (a read-only deploy key of moukrea/nebul-src)"; exit 1; }
+          tmp=$(cygpath -u "$RUNNER_TEMP")
+          nebul_key="$tmp/nebul_src"
+          trap 'rm -f "$nebul_key"' EXIT
+          (umask 077 && printf '%s\n' "$NEBUL_KEY" > "$nebul_key")
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/known_hosts"
+          printf '%s\n' 'Host nebul-src.github.com' "  IdentityFile $nebul_key" \
+            'Host *' '  HostName github.com' '  HostKeyAlias github.com' '  IdentitiesOnly yes' "  UserKnownHostsFile $tmp/known_hosts" > "$tmp/ssh_config"
+          export GIT_SSH_COMMAND="ssh -F $tmp/ssh_config"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.git@nebul-src.github.com:moukrea/nebul-src.insteadOf GIT_CONFIG_VALUE_0=https://github.com/moukrea/nebul-src
+          cargo fetch --locked
+          (cd apps/daffin/src-tauri && cargo fetch --locked)
+          if [ -n "$NEBUL" ]; then
+            nebul_pass="$tmp/nebul-pass.sh"
+            [ -n "$NEBUL_PASS" ] || { echo "::error::No nebul-pass.sh from the job guard: no pass without it"; exit 1; }
+            printf '%s\n' "$NEBUL_PASS" > "$nebul_pass"
+            chmod +x "$nebul_pass"
+            env -u NEBUL_KEY "$nebul_pass" candidate
+            cargo fetch --locked
+            (cd apps/daffin/src-tauri && cargo fetch --locked)
+            echo "NEBUL_RETRY=$tmp/nebul-pass.sh" >> "$GITHUB_ENV"
+          fi
+          rm -f "$nebul_key"
+          [ -z "$NEBUL" ] || env -u NEBUL_KEY "$nebul_pass" checks
+          echo CARGO_NET_OFFLINE=true >> "$GITHUB_ENV"
+      # A pass on a candidate: clippy's warnings said, not denied; the tests through nebul-pass.sh (NEBUL_RETRY), which runs
+      # those failing on the candidate once more on the base, by name.
+      - id: clippy
+        name: "Clippy: the app's crate (every target, warnings denied)"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
         env:
@@ -1322,14 +1545,16 @@ jobs:
         run: |
           if [ -n "$NEBUL" ]; then deny=(); else deny=(-D warnings); fi
           cargo clippy --locked --all-targets --message-format=short -- "${deny[@]}"
-      - name: "Tests: the app's crate"
+      - id: tests
+        name: "Tests: the app's crate"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         working-directory: apps/daffin/src-tauri
-        run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --no-fail-fast --message-format=short
+        run: ${NEBUL_RETRY:+"$NEBUL_RETRY" cargo --} cargo test --locked --no-fail-fast --message-format=short 2>&1 | tee "$RUNNER_TEMP/tests.log"
       # A computer's sign-in window for the stores (daffin-0422), opened for real by WebView2 on the runner's desktop over
       # a page of the test's own: what it shows, what the page may reach, the return's code, its close. Linux's CI runs
       # the same test under Xvfb with the others; on a person's Windows it stays ignored (it opens windows).
-      - name: "The stores' sign-in window, opened on the real desktop over a page of the test's own"
+      - id: window
+        name: "The stores' sign-in window, opened on the real desktop over a page of the test's own"
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         timeout-minutes: 15
         working-directory: apps/daffin/src-tauri
@@ -1337,6 +1562,20 @@ jobs:
           set -o pipefail
           cargo test --locked --lib --message-format=short -- --ignored --exact --nocapture store_sign_in::window::tests::the_sign_in_window_over_a_page_of_the_tests_own 2>&1 | tee "$RUNNER_TEMP/window.log"
           grep -q '^test result: ok\. 1 passed' "$RUNNER_TEMP/window.log"
+      # What the job windows repeats: Rust's own list of the tests that failed, and the steps that did.
+      - id: failed
+        name: What failed, for the job windows
+        if: failure()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          touch "$RUNNER_TEMP/tests.log"
+          {
+            echo 'failed<<FAILED_END'
+            tr -d '\r' < "$RUNNER_TEMP/tests.log" | awk '/^failures:$/ { list = 1; next } list && /^    [^ ]+$/ { print $1; next } { list = 0 }' | LC_ALL=C sort -u
+            jq -r --arg job "$GITHUB_JOB" 'to_entries[] | select(.value.outcome == "failure") | "\($job)/\(.key)"' <<< "$STEPS" | tr -d '\r'
+            echo FAILED_END
+          } >> "$GITHUB_OUTPUT"
 
   # The runner's real desktop on Windows Server 2022 (build 20348), end to end: the same check as the windows job's, on a
   # Windows where WGC's session has no MinUpdateInterval (documented from 10.0.26100), as the owner's Laptop (22631,
@@ -1865,14 +2104,28 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
+      # The job's time was these builds (53 of its 72 minutes, run 53104610788), then the device's, which shared nothing with
+      # them: each of the three linked the host and the app again with every crate's thin LTO. They are test builds
+      # already (debug assertions: never a release's), so they go without LTO and with more codegen units, still at
+      # opt-level 3, and the device is built under the same settings, to take the crates they compiled. The release's own
+      # profile is built and run by windows_desktop and windows-capture-2022, and packaged by windows-installer. On these
+      # steps and not on the job: Tauri's CLI above is cached for the jobs that make a real installer.
       - name: Three test installers (-901, the next patch, and the patch after it whose host never answers), for the update site
         timeout-minutes: 100
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           bash apps/daffin/scripts/ci-windows-smoke.sh builds
       # One step: GitHub Actions ends a step's leftover processes, and the app and the host must outlive each check.
       - name: "The checks: fixtures, -901 installed and read, « Partager », the host's pipe and scan, the encoders, WGC (tried), the update and its rollback, the machine's own update"
         timeout-minutes: 75
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           # A check that skipped itself fails the step unless scripts/ci-plan.mjs allows it (scripts/ci-skips.mjs).
@@ -1891,6 +2144,10 @@ jobs:
       - name: The end to end's device (stream_probe)
         if: ${{ !cancelled() }}
         timeout-minutes: 40
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: |
           exec 2> "$RUNNER_TEMP/stderr.log"; trap 'rc=$?; [ "$rc" = 0 ] || tail -n 1 "$RUNNER_TEMP/stderr.log"; exit "$rc"' EXIT
           if [ ! -f crates/daffin-stream-agent/examples/stream_probe.rs ]; then echo "no stream_probe in this commit"; exit 0; fi
