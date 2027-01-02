@@ -167,6 +167,24 @@ again. As for the app on these systems, no signature ties an update to daffin: i
 from this repository's releases, so whoever could publish a release here could change these machines. A development build,
 or a service set up by hand, never updates itself.
 
+## Virtual controllers on a Linux computer
+
+For the games played from another device, daffin creates a virtual controller, keyboard and mouse on the computer, through
+`/dev/uinput`. Linux keeps that to the administrator. A udev rule gives it to the person whose session is open at the
+computer: `60-daffin-uinput.rules`, with `60-daffin-uinput.conf`, which loads the kernel's `uinput` module.
+
+- **What it allows.** Any program of that open session, not only daffin, can then create a virtual device: a controller,
+  but also a keyboard or a mouse, and so type and click in that session as the person would. Steam's own rules allow the
+  same. It gives nothing to another user of the computer, nor to a program without an open session there, and no other right
+  of the administrator.
+- **How it comes.** The `.deb` and `.rpm` packages bring it in `/usr/lib` and apply it. Where daffin runs without them, the
+  app proposes it once: it says why, what it allows and the exact text of what it puts in `/etc`, and nothing is done
+  without the person's « Autoriser » (allow), then the administrator's password in the system's own window. Refused,
+  everything else works.
+- **How it goes.** Removing the package takes the right back at once, the files in `/etc` included. What the app put
+  without a package is taken away by « Retirer » (remove) in Réglages, or by `daffin-host virtual-input off`. Another
+  program's rule, such as Steam's, stays and may still give the same right.
+
 ## Virtual pads on a Windows computer (HIDMaestro, optional)
 
 A Windows computer that shares its games can make Xbox 360 pads for the devices that play from it through HIDMaestro
